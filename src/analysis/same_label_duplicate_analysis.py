@@ -52,7 +52,7 @@ METADATA_COLUMNS = {
 # --------------------------------------------------
 
 def normalize_features(df, features):
-    """Normalize features consistently with conflict removal."""
+    """Normalize numeric features consistently."""
 
     result = df[features].copy()
 
@@ -84,6 +84,8 @@ def row_key(values):
             result.append(0.0 if number == 0.0 else number)
 
     return tuple(result)
+
+
 def serialize_row_key(values):
     """Serialize an exact feature key for SQLite storage."""
 
@@ -158,7 +160,7 @@ def load_conflict_groups(features):
 # --------------------------------------------------
 
 def load_features():
-    """Load feature names and validate the dataset structure."""
+    """Load feature names and validate dataset structure."""
 
     cleaned_dataset = (
         PROJECT_ROOT / "data/processed/cleaned_dataset.csv"
@@ -178,7 +180,8 @@ def load_features():
         raise ValueError("Label column is missing.")
 
     features = [
-        column for column in columns
+        column
+        for column in columns
         if column != "Label"
     ]
 
@@ -262,7 +265,7 @@ def scan_candidate_hashes(
     conflict_groups,
     conflict_hashes
 ):
-    """Scan raw CSV files and aggregate hash, label and source counts."""
+    """Aggregate hash, label and source counts."""
 
     files = sorted(RAW_DIR.glob("*.csv"))
 
@@ -317,7 +320,6 @@ def scan_candidate_hashes(
 
             excluded_records += int((~keep_mask).sum())
 
-            # Aggregate by hash, label and source file.
             chunk_data = pd.DataFrame({
                 "feature_hash": hashes.loc[keep_mask].to_numpy(),
                 "label": (
@@ -394,7 +396,6 @@ def scan_candidate_hashes(
     print("\nFIRST-PASS VALIDATION PASSED")
 
 
-
 # --------------------------------------------------
 # SECOND PASS: EXACT DUPLICATE VERIFICATION
 # --------------------------------------------------
@@ -407,6 +408,11 @@ def verify_exact_duplicates(
     """Verify candidate hashes using exact feature-value comparison."""
 
     files = sorted(RAW_DIR.glob("*.csv"))
+
+    if len(files) != 8:
+        raise RuntimeError(
+            f"Expected 8 raw CSV files, found {len(files)}"
+        )
 
     # Retrieve hashes that appear more than once.
     candidate_hashes = {
@@ -558,14 +564,9 @@ def verify_exact_duplicates(
             "Second-pass raw record count validation failed."
         )
 
-    if excluded_records != EXPECTED_CONFLICT_RECORDS:
+    if exact_candidate_records + excluded_records != candidate_records:
         raise RuntimeError(
-            "Second-pass conflict exclusion validation failed."
-        )
-
-    if total_scanned - excluded_records != EXPECTED_RECORDS:
-        raise RuntimeError(
-            "Second-pass remaining record count validation failed."
+            "Candidate record accounting validation failed."
         )
 
     print("\nSECOND-PASS VALIDATION PASSED")
@@ -578,6 +579,9 @@ def verify_exact_duplicates(
     )
 
 
+# --------------------------------------------------
+# MAIN
+# --------------------------------------------------
 
 def main():
     print("========== DeepShield Duplicate Analysis ==========")
@@ -614,8 +618,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-
-
-

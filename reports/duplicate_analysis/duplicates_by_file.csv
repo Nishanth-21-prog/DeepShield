@@ -1,0 +1,9 @@
+source_file,candidate_records,groups_present,duplicate_groups_within_file,repeated_records_within_file,cross_file_groups_present
+Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv,8493,5863,1306,2630,5343
+Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv,114325,42462,35092,71863,8850
+Friday-WorkingHours-Morning.pcap_ISCX.csv,19676,12788,3224,6888,11899
+Monday-WorkingHours.pcap_ISCX.csv,37082,10147,9938,26935,350
+Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv,55051,19435,9404,35616,12770
+Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv,17710,11644,2775,6066,11039
+Tuesday-WorkingHours.pcap_ISCX.csv,43666,19603,8331,24063,15160
+Wednesday-workingHours.pcap_ISCX.csv,101535,24721,10633,76814,20015
