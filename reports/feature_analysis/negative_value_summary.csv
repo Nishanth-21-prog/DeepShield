@@ -1,0 +1,79 @@
+feature,negative_count,negative_percentage,affected_records,valid_count,missing_count,infinite_count,minimum_negative,maximum_negative,suspicious_feature
+Destination Port,0,0.0,0,2823723,0,0,,,False
+Flow Duration,115,0.004072637436462429,115,2823723,0,0,-13.0,-1.0,True
+Total Fwd Packets,0,0.0,0,2823723,0,0,,,False
+Total Backward Packets,0,0.0,0,2823723,0,0,,,False
+Total Length of Fwd Packets,0,0.0,0,2823723,0,0,,,False
+Total Length of Bwd Packets,0,0.0,0,2823723,0,0,,,False
+Fwd Packet Length Max,0,0.0,0,2823723,0,0,,,False
+Fwd Packet Length Min,0,0.0,0,2823723,0,0,,,False
+Fwd Packet Length Mean,0,0.0,0,2823723,0,0,,,False
+Fwd Packet Length Std,0,0.0,0,2823723,0,0,,,False
+Bwd Packet Length Max,0,0.0,0,2823723,0,0,,,False
+Bwd Packet Length Min,0,0.0,0,2823723,0,0,,,False
+Bwd Packet Length Mean,0,0.0,0,2823723,0,0,,,False
+Bwd Packet Length Std,0,0.0,0,2823723,0,0,,,False
+Flow Bytes/s,85,0.003012891631604879,85,2821210,2513,0,-261000000.0,-461538.4615,True
+Flow Packets/s,115,0.004076265148641895,115,2821210,2513,0,-2000000.0,-153846.1538,True
+Flow IAT Mean,115,0.004072637436462429,115,2823723,0,0,-13.0,-1.0,True
+Flow IAT Std,0,0.0,0,2823723,0,0,,,False
+Flow IAT Max,115,0.004072637436462429,115,2823723,0,0,-13.0,-1.0,True
+Flow IAT Min,2891,0.10238256372880768,2891,2823723,0,0,-14.0,-1.0,True
+Fwd IAT Total,0,0.0,0,2823723,0,0,,,False
+Fwd IAT Mean,0,0.0,0,2823723,0,0,,,False
+Fwd IAT Std,0,0.0,0,2823723,0,0,,,False
+Fwd IAT Max,0,0.0,0,2823723,0,0,,,False
+Fwd IAT Min,17,0.0006020420558248809,17,2823723,0,0,-12.0,-1.0,True
+Bwd IAT Total,0,0.0,0,2823723,0,0,,,False
+Bwd IAT Mean,0,0.0,0,2823723,0,0,,,False
+Bwd IAT Std,0,0.0,0,2823723,0,0,,,False
+Bwd IAT Max,0,0.0,0,2823723,0,0,,,False
+Bwd IAT Min,0,0.0,0,2823723,0,0,,,False
+Fwd PSH Flags,0,0.0,0,2823723,0,0,,,False
+Bwd PSH Flags,0,0.0,0,2823723,0,0,,,False
+Fwd URG Flags,0,0.0,0,2823723,0,0,,,False
+Bwd URG Flags,0,0.0,0,2823723,0,0,,,False
+Fwd Header Length,35,0.001239498350227696,35,2823723,0,0,-32212234632.0,-11.0,True
+Bwd Header Length,22,0.0007791132487145518,22,2823723,0,0,-1073741320.0,-83885011.0,True
+Fwd Packets/s,0,0.0,0,2823723,0,0,,,False
+Bwd Packets/s,0,0.0,0,2823723,0,0,,,False
+Min Packet Length,0,0.0,0,2823723,0,0,,,False
+Max Packet Length,0,0.0,0,2823723,0,0,,,False
+Packet Length Mean,0,0.0,0,2823723,0,0,,,False
+Packet Length Std,0,0.0,0,2823723,0,0,,,False
+Packet Length Variance,0,0.0,0,2823723,0,0,,,False
+FIN Flag Count,0,0.0,0,2823723,0,0,,,False
+SYN Flag Count,0,0.0,0,2823723,0,0,,,False
+RST Flag Count,0,0.0,0,2823723,0,0,,,False
+PSH Flag Count,0,0.0,0,2823723,0,0,,,False
+ACK Flag Count,0,0.0,0,2823723,0,0,,,False
+URG Flag Count,0,0.0,0,2823723,0,0,,,False
+CWE Flag Count,0,0.0,0,2823723,0,0,,,False
+ECE Flag Count,0,0.0,0,2823723,0,0,,,False
+Down/Up Ratio,0,0.0,0,2823723,0,0,,,False
+Average Packet Size,0,0.0,0,2823723,0,0,,,False
+Avg Fwd Segment Size,0,0.0,0,2823723,0,0,,,False
+Avg Bwd Segment Size,0,0.0,0,2823723,0,0,,,False
+Fwd Header Length.1,35,0.001239498350227696,35,2823723,0,0,-32212234632.0,-11.0,True
+Fwd Avg Bytes/Bulk,0,0.0,0,2823723,0,0,,,False
+Fwd Avg Packets/Bulk,0,0.0,0,2823723,0,0,,,False
+Fwd Avg Bulk Rate,0,0.0,0,2823723,0,0,,,False
+Bwd Avg Bytes/Bulk,0,0.0,0,2823723,0,0,,,False
+Bwd Avg Packets/Bulk,0,0.0,0,2823723,0,0,,,False
+Bwd Avg Bulk Rate,0,0.0,0,2823723,0,0,,,False
+Subflow Fwd Packets,0,0.0,0,2823723,0,0,,,False
+Subflow Fwd Bytes,0,0.0,0,2823723,0,0,,,False
+Subflow Bwd Packets,0,0.0,0,2823723,0,0,,,False
+Subflow Bwd Bytes,0,0.0,0,2823723,0,0,,,False
+Init_Win_bytes_forward,1001189,35.45634610760333,1001189,2823723,0,0,-1.0,-1.0,True
+Init_Win_bytes_backward,1436159,50.86047746184735,1436159,2823723,0,0,-1.0,-1.0,True
+act_data_pkt_fwd,0,0.0,0,2823723,0,0,,,False
+min_seg_size_forward,35,0.001239498350227696,35,2823723,0,0,-536870661.0,-1.0,True
+Active Mean,0,0.0,0,2823723,0,0,,,False
+Active Std,0,0.0,0,2823723,0,0,,,False
+Active Max,0,0.0,0,2823723,0,0,,,False
+Active Min,0,0.0,0,2823723,0,0,,,False
+Idle Mean,0,0.0,0,2823723,0,0,,,False
+Idle Std,0,0.0,0,2823723,0,0,,,False
+Idle Max,0,0.0,0,2823723,0,0,,,False
+Idle Min,0,0.0,0,2823723,0,0,,,False
