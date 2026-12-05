@@ -7,3 +7,10 @@ data/raw/
 data/processed/
 models/*.pth
 models/*.pt
+# Temporary analysis databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Temporary processing files
+*.tmp
