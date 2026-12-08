@@ -1,0 +1,56 @@
+{
+  "input_dataset": "data/processed/conflict_free_dataset.csv",
+  "seed": 42,
+  "ratios": [
+    0.7,
+    0.15,
+    0.15
+  ],
+  "rare_class_overrides": {
+    "Heartbleed": [
+      7,
+      2,
+      2
+    ],
+    "Web Attack \ufffd Sql Injection": [
+      15,
+      3,
+      3
+    ],
+    "Infiltration": [
+      25,
+      6,
+      5
+    ]
+  },
+  "num_starts": 16,
+  "max_local_iters": 500,
+  "total_records": 2823723,
+  "total_unique_groups": 2520966,
+  "split_records": {
+    "train": 1976604,
+    "val": 423560,
+    "test": 423559
+  },
+  "split_groups": {
+    "train": 1765476,
+    "val": 377708,
+    "test": 377782
+  },
+  "assignments_sha256": "16813856424e46a9e0439c8dd4f1c146fde415d6302fd9d22ac6bddd306c075b",
+  "resolved_cross_collisions": 0,
+  "within_split_collisions": 0,
+  "multiset_collision_buckets": 0,
+  "validation_checks": {
+    "Record conservation": true,
+    "Per-label conservation": true,
+    "All 15 labels in every split": true,
+    "No blank labels": true,
+    "Missing value conservation": true,
+    "Zero cross-split feature leakage": true,
+    "Unique feature-group conservation": true,
+    "Exact semantic multiset identity": true,
+    "Split assignments consistent": true,
+    "Deterministic reproducibility": true
+  }
+}
