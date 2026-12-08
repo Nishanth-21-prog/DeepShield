@@ -1,0 +1,29 @@
+{
+    "experiment": "random_forest_unweighted",
+    "algorithm": "RandomForestClassifier",
+    "training_rows": 100000,
+    "validation_rows": 423560,
+    "feature_count": 65,
+    "number_of_classes": 15,
+    "accuracy": 0.9974997639059401,
+    "macro_precision": 0.828935940861659,
+    "macro_recall": 0.7400698178762838,
+    "macro_f1": 0.768881521896272,
+    "weighted_precision": 0.9971835169453065,
+    "weighted_recall": 0.9974997639059401,
+    "weighted_f1": 0.997286533960807,
+    "training_time_seconds": 7.377371319002123,
+    "prediction_time_seconds": 3.7328938629980257,
+    "test_data_used": false,
+    "class_weighted": false,
+    "parameters": {
+        "n_estimators": 50,
+        "max_depth": 16,
+        "min_samples_leaf": 5,
+        "max_features": "sqrt",
+        "n_jobs": 2,
+        "random_state": 42
+    },
+    "verified": true,
+    "scikit_learn_version": "1.9.1"
+}

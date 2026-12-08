@@ -1,0 +1,39 @@
+{
+    "experiment": "mlp_unweighted",
+    "algorithm": "PyTorch MLP",
+    "training_rows": 100000,
+    "validation_rows": 423560,
+    "feature_count": 65,
+    "number_of_classes": 15,
+    "accuracy": 0.7690386249881953,
+    "macro_precision": 0.1462553262764838,
+    "macro_recall": 0.14076400230018543,
+    "macro_f1": 0.13482496308834283,
+    "weighted_precision": 0.7926434374806093,
+    "weighted_recall": 0.7690386249881953,
+    "weighted_f1": 0.7724385075934096,
+    "training_time_seconds": 10.290943437998067,
+    "prediction_time_seconds": 0.4256731719979143,
+    "epochs_completed": 7,
+    "best_epoch": 2,
+    "class_weighted": false,
+    "test_data_used": false,
+    "parameters": {
+        "architecture": [
+            128,
+            64
+        ],
+        "dropout": [
+            0.3,
+            0.2
+        ],
+        "batch_size": 2048,
+        "max_epochs": 30,
+        "patience": 5,
+        "optimizer": "Adam",
+        "learning_rate": 0.001,
+        "random_seed": 42
+    },
+    "verified": true,
+    "pytorch_version": "2.15.0+cpu"
+}

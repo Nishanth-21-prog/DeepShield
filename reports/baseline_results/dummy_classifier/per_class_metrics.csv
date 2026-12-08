@@ -1,0 +1,16 @@
+class_index,class_name,precision,recall,f1_score,support
+0,BENIGN,0.8047360468410615,1.0,0.8918047026872873,340854
+1,Bot,0.0,0.0,0.0,295
+2,DDoS,0.0,0.0,0.0,19203
+3,DoS GoldenEye,0.0,0.0,0.0,1544
+4,DoS Hulk,0.0,0.0,0.0,33877
+5,DoS Slowhttptest,0.0,0.0,0.0,825
+6,DoS slowloris,0.0,0.0,0.0,869
+7,FTP-Patator,0.0,0.0,0.0,1191
+8,Heartbleed,0.0,0.0,0.0,2
+9,Infiltration,0.0,0.0,0.0,6
+10,PortScan,0.0,0.0,0.0,23682
+11,SSH-Patator,0.0,0.0,0.0,885
+12,Web Attack - Brute Force,0.0,0.0,0.0,226
+13,Web Attack - Sql Injection,0.0,0.0,0.0,3
+14,Web Attack - XSS,0.0,0.0,0.0,98
