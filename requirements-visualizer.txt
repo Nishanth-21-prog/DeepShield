@@ -1,0 +1,13 @@
+# DeepShield MATRIX Visualizer dependencies — DELTA-ONLY file.
+#
+# Resolved with `pip install --dry-run textual rich` on Python 3.14.10
+# (2026-12-12): installs only the packages below; platformdirs,
+# pygments and typing-extensions were already satisfied, and
+# lightgbm/numpy/pandas/scikit-learn/scipy are NOT disturbed.
+# Exact pins:
+textual==8.2.8
+rich==15.0.0
+markdown-it-py==4.3.0
+mdit-py-plugins==0.7.0
+linkify-it-py==2.2.0
+mdurl==0.1.2
