@@ -38,7 +38,13 @@ Screen {
     color: #B2C8B0;
 }
 .dim {
-    color: #52765A;
+    color: #7E9A84;
+}
+VerticalScroll {
+    background: #080B09;
+}
+HorizontalScroll {
+    background: #080B09;
 }
 .muted {
     color: #354D3A;

@@ -43,6 +43,9 @@ class ValidationProgress:
     status: str  # running | completed | cancelled | error
     elapsed_seconds: float
     expected_rows: int | None = None
+    # Predictions actually produced so far (one per processed row, only
+    # incremented after a chunk's probabilities and argmax succeeded).
+    predictions_completed: int = 0
 
 
 @dataclass
@@ -75,6 +78,7 @@ class ValidationSummary:
     incorrect_predictions: int = 0
     error: str | None = None
     chunk_size: int = DEFAULT_VALIDATION_CHUNK_SIZE
+    predictions_completed: int = 0
 
 
 class ValidationEngine:
@@ -98,6 +102,7 @@ class ValidationEngine:
         self._cancel_event = threading.Event()
         self._running = False
         self._last_summary: ValidationSummary | None = None
+        self._run_started: float | None = None
         self._reset_accumulators()
 
     def _reset_accumulators(self):
@@ -117,6 +122,37 @@ class ValidationEngine:
 
     def request_cancel(self) -> None:
         self._cancel_event.set()
+
+    def current_counters(self) -> dict:
+        """Authoritative session counters from the live accumulators.
+
+        Rows and predictions advance together only after a chunk has been
+        fully predicted and accumulated, so partial counters after
+        cancellation/errors always reflect work actually completed.
+        """
+        return {"rows": int(self._rows), "predictions": int(self._rows)}
+
+    def progress_snapshot(self) -> ValidationProgress:
+        """Current progress without running (0/0 before the first run)."""
+        if self._running:
+            status = "running"
+            elapsed = (
+                time.perf_counter() - self._run_started
+                if self._run_started is not None else 0.0
+            )
+        elif self._last_summary is not None:
+            status = self._last_summary.status
+            elapsed = self._last_summary.elapsed_seconds
+        else:
+            status, elapsed = "running", 0.0
+        return ValidationProgress(
+            rows_processed=int(self._rows),
+            chunks_processed=int(self._chunks),
+            status=status,
+            elapsed_seconds=float(elapsed),
+            expected_rows=self._expected_rows,
+            predictions_completed=int(self._rows),
+        )
 
     def _default_chunks(self):
         return iter_validation_chunks(
@@ -143,6 +179,7 @@ class ValidationEngine:
         self._cancel_event.clear()
         self._running = True
         started = time.perf_counter()
+        self._run_started = started
         status = "completed"
         error_text = None
         k = len(self._class_names)
@@ -181,6 +218,7 @@ class ValidationEngine:
                             status="running",
                             elapsed_seconds=time.perf_counter() - started,
                             expected_rows=self._expected_rows,
+                            predictions_completed=self._rows,
                         ))
             if status == "completed" and self._expected_rows is not None \
                     and self._rows != self._expected_rows:
@@ -203,6 +241,7 @@ class ValidationEngine:
                 status=status,
                 elapsed_seconds=self._last_summary.elapsed_seconds,
                 expected_rows=self._expected_rows,
+                predictions_completed=self._rows,
             ))
         return self._last_summary
 
@@ -279,6 +318,7 @@ class ValidationEngine:
             incorrect_predictions=int(self._rows - correct),
             error=error_text,
             chunk_size=int(self._chunk_size),
+            predictions_completed=int(self._rows),
         )
 
     def metrics_snapshot(self) -> ValidationSummary:

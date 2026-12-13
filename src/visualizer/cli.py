@@ -17,15 +17,37 @@ validation split by the V1 foundation.
 """
 
 import argparse
+import threading
 
-VERSION = "0.1.0"
+VERSION = "2.3.0"
+
+
+def _start_lightgbm_warmup() -> None:
+    """Import LightGBM on a daemon thread, overlapping Textual startup.
+
+    Measured bottleneck (2026-12-13): ``import lightgbm`` ~1.2s vs
+    checkpoint SHA-256 ~0.02s and booster load ~0.05s (warm cache).
+    Importing is not verification: the boot worker still performs the
+    full fail-closed SHA-256/config/metadata verification before any
+    inference is allowed, and the dashboard cannot enter READY earlier.
+    Warm-up failures are ignored here — the real import in the worker
+    will surface any genuine error on the boot screen.
+    """
+
+    def _warm():
+        try:
+            import lightgbm  # noqa: F401
+        except Exception:  # noqa: BLE001 - real path reports failures
+            pass
+
+    threading.Thread(target=_warm, name="lightgbm-warmup", daemon=True).start()
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="deep-shield-visualizer",
         description=(
-            "DeepShield MATRIX Visualizer (V2.1): full-screen terminal "
+            "DeepShield MATRIX Visualizer (V2.3): full-screen terminal "
             "interface over the frozen LightGBM Experiment 1 model, "
             "offline validation inference only."
         ),
@@ -43,6 +65,7 @@ def main(argv=None) -> int:
     if args.version:
         print(f"DeepShield MATRIX Visualizer {VERSION}")
         return 0
+    _start_lightgbm_warmup()
     # Lazy import: textual/app stack loads only on interactive launch.
     from src.visualizer.app import DeepShieldApp
 

@@ -1,13 +1,38 @@
-"""Command centre dashboard (V2.1 initial screen).
+"""Command centre dashboard (V2.1 shell + V2.3 session counters).
 
 Displays only genuine state: the verified frozen-model identity from the
-boot sequence and this session's (initially zero) counters. Advanced
-intelligence panels arrive in later phases and are labelled as such.
+boot sequence and this session's counters. The counters are authoritative
+engine progress copied into ``app.session_counters`` by the app on every
+progress/finish callback; ``update_session_counters`` re-renders the
+engine panel in place so the panel tracks inference live (it must not be
+a compose-time snapshot). Advanced V2.3 intelligence views (class metrics,
+confusion matrix, attack-miss and false-alarm analysis) are separate
+screens reached with m/x/a/b from here.
 """
 
 from textual.app import ComposeResult
 from textual.screen import Screen
 from textual.widgets import Static
+
+
+def _engine_body(integrity, predictor, counters) -> str:
+    if integrity is None or predictor is None:
+        return "ENGINE STATE: NOT INITIALIZED"
+    return (
+        f"MODEL: {integrity.experiment}\n"
+        f"CHECKPOINT INTEGRITY: VERIFIED "
+        f"(sha256 {integrity.checkpoint_sha256[:12]}…, "
+        f"{integrity.tree_count} trees, best iteration "
+        f"{integrity.best_iteration})\n"
+        f"FEATURES: {len(integrity.features)}  |  "
+        f"CLASSES: {len(integrity.class_names)}\n"
+        f"DATASET: CIC-IDS2017 validation (offline)\n"
+        f"EXECUTION MODE: offline validation inference\n"
+        f"ENGINE STATE: READY\n"
+        f"ROWS PROCESSED (THIS SESSION): {counters['rows']}\n"
+        f"PREDICTIONS COMPLETED (THIS SESSION): "
+        f"{counters['predictions']}"
+    )
 
 
 class DashboardScreen(Screen):
@@ -30,22 +55,11 @@ class DashboardScreen(Screen):
                 id="dash-engine",
             )
         else:
-            body = (
-                f"MODEL: {integrity.experiment}\n"
-                f"CHECKPOINT INTEGRITY: VERIFIED "
-                f"(sha256 {integrity.checkpoint_sha256[:12]}…, "
-                f"{integrity.tree_count} trees, best iteration "
-                f"{integrity.best_iteration})\n"
-                f"FEATURES: {len(integrity.features)}  |  "
-                f"CLASSES: {len(integrity.class_names)}\n"
-                f"DATASET: CIC-IDS2017 validation (offline)\n"
-                f"EXECUTION MODE: offline validation inference\n"
-                f"ENGINE STATE: READY\n"
-                f"ROWS PROCESSED (THIS SESSION): {counters['rows']}\n"
-                f"PREDICTIONS COMPLETED (THIS SESSION): "
-                f"{counters['predictions']}"
+            yield Static(
+                _engine_body(integrity, predictor, counters),
+                classes="panel",
+                id="dash-engine",
             )
-            yield Static(body, classes="panel", id="dash-engine")
 
         yield Static(
             "VALIDATION: not started — press v to run offline "
@@ -55,13 +69,32 @@ class DashboardScreen(Screen):
         )
 
         yield Static(
-            "Advanced intelligence panels (traffic, threat monitor, live "
-            "classification, flow explorer, feature intelligence) are not "
-            "yet implemented — arriving in later V2 phases.\n"
+            "Intelligence views (after a validation run): "
+            "m class metrics · x confusion matrix · "
+            "a attack-miss analysis · b BENIGN false alarms. "
+            "Esc returns from those views.\n"
             "Press ? for keys. Press q to quit.",
             classes="panel dim",
             id="dash-note",
         )
+
+    def update_session_counters(self, rows: int, predictions: int) -> None:
+        """Re-render the engine panel with authoritative engine counters."""
+        app = self.app
+        app.session_counters = {
+            "rows": int(rows), "predictions": int(predictions),
+        }
+        from rich.text import Text
+
+        try:
+            widget = self.query_one("#dash-engine", Static)
+        except Exception:
+            return
+        widget.update(Text(_engine_body(
+            getattr(app, "integrity", None),
+            getattr(app, "predictor", None),
+            app.session_counters,
+        )))
 
     def update_validation_status(self, text: str, style: str = "#87A88B") -> None:
         from rich.text import Text

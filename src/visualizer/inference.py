@@ -15,7 +15,16 @@ from typing import Iterable
 import numpy as np
 
 from src.visualizer import config as cfg
-from src.visualizer.integrity import verify_frozen_model
+from src.visualizer.integrity import STAGE_INFERENCE_INIT, verify_frozen_model
+
+
+def _emit_inference_init(on_stage, event, elapsed_seconds):
+    if on_stage is None:
+        return
+    try:
+        on_stage(STAGE_INFERENCE_INIT, event, elapsed_seconds)
+    except Exception:  # noqa: BLE001 - progress display only
+        pass
 
 PROBA_ROW_SUM_ATOL = 1e-3
 
@@ -46,17 +55,34 @@ class FrozenModelPredictor:
         self._tol = float(proba_row_sum_atol)
 
     @classmethod
-    def from_frozen_model(cls, *, booster_loader=None, **verify_kwargs):
-        """Load+verify the frozen booster once; return (predictor, integrity)."""
-        booster, integrity = verify_frozen_model(
-            booster_loader=booster_loader, **verify_kwargs
-        )
-        predictor = cls(
-            booster,
-            class_names=integrity.class_names,
-            n_features=len(integrity.features),
-            best_iteration=integrity.best_iteration,
-        )
+    def from_frozen_model(cls, *, booster_loader=None, on_stage=None, **verify_kwargs):
+        """Load+verify the frozen booster once; return (predictor, integrity).
+
+        ``on_stage`` (optional) receives the integrity stages plus an
+        ``INITIALIZING INFERENCE ENGINE`` started/completed pair spanning
+        verification and predictor construction. It completes only after
+        both succeed; failures emit ``failed`` and re-raise.
+        """
+        import time as _time
+
+        _emit_inference_init(on_stage, "started", None)
+        started = _time.perf_counter()
+        try:
+            booster, integrity = verify_frozen_model(
+                booster_loader=booster_loader, on_stage=on_stage, **verify_kwargs
+            )
+            predictor = cls(
+                booster,
+                class_names=integrity.class_names,
+                n_features=len(integrity.features),
+                best_iteration=integrity.best_iteration,
+            )
+        except BaseException:
+            _emit_inference_init(
+                on_stage, "failed", _time.perf_counter() - started)
+            raise
+        _emit_inference_init(
+            on_stage, "completed", _time.perf_counter() - started)
         return predictor, integrity
 
     @property
