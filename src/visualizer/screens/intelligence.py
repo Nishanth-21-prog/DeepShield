@@ -17,13 +17,14 @@ from textual.widgets import Static
 
 from src.visualizer import intelligence as intel
 from src.visualizer import theme
+from src.visualizer.matrix_rain import RainPanel, RainScreenMixin
 
 _STYLE_KEYS = {
-    "": theme.PALETTE["primary_green"],
-    "benign": theme.PALETTE["highlight"],
-    "ok": theme.PALETTE["primary_green"],
-    "alert": theme.PALETTE["attack_red"],
-    "dim": theme.PALETTE["secondary_green"],
+    "": theme.PALETTE["primary_text"],
+    "benign": theme.PALETTE["neon_teal"],
+    "ok": theme.PALETTE["primary_text"],
+    "alert": theme.PALETTE["alert_red"],
+    "dim": theme.PALETTE["muted_text"],
 }
 
 _NO_RESULTS = [
@@ -47,7 +48,7 @@ def _to_text(lines) -> Text:
     return rendered
 
 
-class _IntelligenceScreen(Screen):
+class _IntelligenceScreen(RainScreenMixin, Screen):
     """Shared scrollable body + Esc-to-return behaviour."""
 
     TITLE_TEXT = "INTELLIGENCE"
@@ -69,16 +70,19 @@ class _IntelligenceScreen(Screen):
         return "\n".join(line for line, _ in self.body_lines())
 
     def compose(self) -> ComposeResult:
-        yield Static(
+        rain = self._matrix_rain_widget()
+        if rain is not None:
+            yield rain
+        yield RainPanel(
             f"DEEPSHIELD // NETWORK INTRUSION DETECTION\n{self.TITLE_TEXT}",
             classes="panel title", id="intel-title",
         )
         yield VerticalScroll(
-            Static(_to_text(self.body_lines()), classes="panel",
-                   id="intel-body"),
+            RainPanel(_to_text(self.body_lines()), classes="panel",
+                      id="intel-body"),
             id="intel-scroll",
         )
-        yield Static(self.FOOTER_HINT, classes="panel dim", id="intel-hint")
+        yield RainPanel(self.FOOTER_HINT, classes="panel dim", id="intel-hint")
 
     def on_mount(self) -> None:
         try:

@@ -15,16 +15,17 @@ from textual.screen import Screen
 from textual.widgets import Static
 
 from src.visualizer import config as cfg
+from src.visualizer.matrix_rain import RainPanel, RainScreenMixin
 
 
 _STYLE_MAP = {
-    "ok": "#87A88B",
-    "alert": "#C65B5B",
-    "warning": "#C6A568",
+    "ok": "#C5D2C7",
+    "alert": "#FF4545",
+    "warning": "#FFD166",
 }
 
 
-class BootScreen(Screen):
+class BootScreen(RainScreenMixin, Screen):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._verified = False
@@ -41,14 +42,17 @@ class BootScreen(Screen):
         self._stage_started: dict[str, float] = {}
 
     def compose(self) -> ComposeResult:
-        yield Static(
+        rain = self._matrix_rain_widget()
+        if rain is not None:
+            yield rain
+        yield RainPanel(
             "DEEPSHIELD // NETWORK INTRUSION DETECTION\n"
             "MATRIX VISUALIZER",
             classes="panel title",
             id="boot-title",
         )
-        yield Static("", classes="panel", id="boot-log")
-        yield Static(
+        yield RainPanel("", classes="panel", id="boot-log")
+        yield RainPanel(
             "Verifying frozen model… completes before entry. "
             "Press any key to skip the pause once ready.",
             classes="panel dim",

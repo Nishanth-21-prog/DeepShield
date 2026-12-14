@@ -14,6 +14,8 @@ from textual.app import ComposeResult
 from textual.screen import Screen
 from textual.widgets import Static
 
+from src.visualizer.matrix_rain import RainPanel, RainScreenMixin
+
 
 def _engine_body(integrity, predictor, counters) -> str:
     if integrity is None or predictor is None:
@@ -35,8 +37,11 @@ def _engine_body(integrity, predictor, counters) -> str:
     )
 
 
-class DashboardScreen(Screen):
+class DashboardScreen(RainScreenMixin, Screen):
     def compose(self) -> ComposeResult:
+        rain = self._matrix_rain_widget()
+        if rain is not None:
+            yield rain
         app = self.app
         integrity = getattr(app, "integrity", None)
         predictor = getattr(app, "predictor", None)
@@ -46,29 +51,29 @@ class DashboardScreen(Screen):
             "DEEPSHIELD // NETWORK INTRUSION DETECTION\n"
             "COMMAND CENTRE"
         )
-        yield Static(title, classes="panel title", id="dash-title")
+        yield RainPanel(title, classes="panel title", id="dash-title")
 
         if integrity is None or predictor is None:
-            yield Static(
+            yield RainPanel(
                 "ENGINE STATE: NOT INITIALIZED",
                 classes="panel alert",
                 id="dash-engine",
             )
         else:
-            yield Static(
+            yield RainPanel(
                 _engine_body(integrity, predictor, counters),
                 classes="panel",
                 id="dash-engine",
             )
 
-        yield Static(
+        yield RainPanel(
             "VALIDATION: not started — press v to run offline "
             "CIC-IDS2017 validation inference (c cancels).",
             classes="panel",
             id="validation-status",
         )
 
-        yield Static(
+        yield RainPanel(
             "Intelligence views (after a validation run): "
             "m class metrics · x confusion matrix · "
             "a attack-miss analysis · b BENIGN false alarms. "
@@ -96,7 +101,7 @@ class DashboardScreen(Screen):
             app.session_counters,
         )))
 
-    def update_validation_status(self, text: str, style: str = "#87A88B") -> None:
+    def update_validation_status(self, text: str, style: str = "#C5D2C7") -> None:
         from rich.text import Text
 
         try:

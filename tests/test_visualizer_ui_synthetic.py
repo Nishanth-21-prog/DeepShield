@@ -37,7 +37,7 @@ class BootLineStorageTests(unittest.TestCase):
         screen = BootScreen()
         screen.append_line("[OK] first entry", style="ok")
         screen.append_line("[FAIL] second entry", style="alert")
-        self.assertEqual(screen._lines[0], ("[OK] first entry", "#87A88B"))
+        self.assertEqual(screen._lines[0], ("[OK] first entry", "#C5D2C7"))
         self.assertEqual(screen._lines[1][0], "[FAIL] second entry")
 
 

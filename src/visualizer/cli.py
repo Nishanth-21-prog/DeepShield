@@ -19,7 +19,7 @@ validation split by the V1 foundation.
 import argparse
 import threading
 
-VERSION = "2.3.0"
+VERSION = "2.5.0"
 
 
 def _start_lightgbm_warmup() -> None:
@@ -47,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="deep-shield-visualizer",
         description=(
-            "DeepShield MATRIX Visualizer (V2.3): full-screen terminal "
+            "DeepShield MATRIX Visualizer (V2.5): full-screen terminal "
             "interface over the frozen LightGBM Experiment 1 model, "
             "offline validation inference only."
         ),
@@ -56,6 +56,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--version",
         action="store_true",
         help="Print the visualizer version and exit.",
+    )
+    parser.add_argument(
+        "--no-rain",
+        action="store_true",
+        help="Disable the Matrix digital-rain background "
+             "(reduced-motion / plain-theme fallback).",
     )
     return parser
 
@@ -69,7 +75,7 @@ def main(argv=None) -> int:
     # Lazy import: textual/app stack loads only on interactive launch.
     from src.visualizer.app import DeepShieldApp
 
-    app = DeepShieldApp()
+    app = DeepShieldApp(enable_rain=not args.no_rain)
     app.run()
     return 0
 

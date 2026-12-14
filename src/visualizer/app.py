@@ -19,17 +19,29 @@ from textual.screen import ModalScreen
 from textual.widgets import Header, Static
 
 from src.visualizer import theme
+from src.visualizer.matrix_rain import (
+    DEFAULT_FPS,
+    MatrixRain,
+    RainPanel,
+    RainScreenMixin,
+    RainState,
+    _validate_fps,
+)
 from src.visualizer.screens.boot import BootScreen
 
 
-class _HelpScreen(ModalScreen):
+class _HelpScreen(RainScreenMixin, ModalScreen):
     """Minimal keyboard-help overlay (Textual 8.x has no App.action_help)."""
 
     def compose(self) -> ComposeResult:
-        yield Static(
+        rain = self._matrix_rain_widget()
+        if rain is not None:
+            yield rain
+        yield RainPanel(
             "KEYS\n\n"
             "q        Quit\n"
             "?        This help\n"
+            "r        Pause/resume matrix rain\n"
             "v        Start offline validation inference\n"
             "c        Cancel running validation\n"
             "m        Class-wise detection metrics\n"
@@ -78,6 +90,7 @@ class DeepShieldApp(App):
     BINDINGS = [
         Binding("q", "quit", "Quit"),
         Binding("?", "help", "Help"),
+        Binding("r", "toggle_rain", "Rain"),
         Binding("v", "start_validation", "Validate"),
         Binding("c", "cancel_validation", "Cancel"),
         Binding("m", "show_class_metrics", "Class metrics"),
@@ -87,8 +100,19 @@ class DeepShieldApp(App):
     ]
 
     def __init__(self, predictor_factory=None,
-                 validation_engine_factory=None, *args, **kwargs):
+                 validation_engine_factory=None,
+                 enable_rain: bool = True, rain_seed=None,
+                 rain_fps: float = DEFAULT_FPS, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # V2.4 digital rain (visual only): one shared deterministic
+        # state for the whole session so columns continue across
+        # screens; only the visible screen's widget ticks it.
+        self.enable_rain = bool(enable_rain)
+        self._rain_fps = _validate_fps(rain_fps)
+        self._rain_paused = False
+        self._rain_state = (
+            RainState(seed=rain_seed) if self.enable_rain else None
+        )
         # Injectable for future synthetic UI tests; loaded at most once.
         self._predictor_factory = predictor_factory or _default_predictor_factory
         self._validation_engine_factory = (
@@ -118,6 +142,23 @@ class DeepShieldApp(App):
     def action_help(self) -> None:
         self.push_screen(_HelpScreen())
 
+    def action_toggle_rain(self) -> None:
+        if self._rain_state is None:
+            self.notify("Matrix rain is disabled.", severity="warning")
+            return
+        self._rain_paused = not self._rain_paused
+        for screen in list(getattr(self, "screen_stack", []) or []):
+            try:
+                widget = screen.query_one("#matrix-rain", MatrixRain)
+            except Exception:  # noqa: BLE001 - screen without rain
+                continue
+            widget.set_user_paused(self._rain_paused)
+        self.notify(
+            "Matrix rain paused." if self._rain_paused
+            else "Matrix rain resumed.",
+            severity="information",
+        )
+
     # -- Offline validation inference (V2.2) --------------------------------
     def action_start_validation(self) -> None:
         if self.predictor is None or self.integrity is None:
@@ -144,7 +185,7 @@ class DeepShieldApp(App):
             status(
                 "VALIDATION: STARTING — session counters reset. "
                 "Processing validation chunks…",
-                style="#87A88B",
+                style="#39A9FF",
             )
         self._validation_running = True
         self._validation_worker = self.run_validation_worker()
@@ -257,7 +298,7 @@ class DeepShieldApp(App):
                 f"VALIDATION: RUNNING — {progress.rows_processed} rows"
                 f"{expected} ({progress.chunks_processed} chunks, "
                 f"{progress.elapsed_seconds:.1f}s)",
-                style="#87A88B",
+                style="#39A9FF",
             )
 
     def _on_validation_finished(self, summary, error) -> None:
@@ -281,18 +322,23 @@ class DeepShieldApp(App):
         if error is not None:
             update(
                 f"VALIDATION: FAILED — {type(error).__name__}: {error}",
-                style="#C65B5B",
+                style="#FF4545",
             )
             return
         if effective is None:
-            update("VALIDATION: FAILED — no result produced.", style="#C65B5B")
+            update("VALIDATION: FAILED — no result produced.", style="#FF4545")
             return
         label = {
             "completed": "COMPLETED",
             "cancelled": "CANCELLED",
             "error": "FAILED",
         }.get(effective.status, effective.status.upper())
-        style = "#C65B5B" if effective.status == "error" else "#87A88B"
+        # Important results in neon teal; cancellation is a warning
+        # (amber); failure is an intrusion-style alert (red).
+        style = {
+            "error": "#FF4545",
+            "cancelled": "#FFD166",
+        }.get(effective.status, "#00CFA6")
         update(
             f"VALIDATION: {label} — {effective.total_rows} rows in "
             f"{effective.elapsed_seconds:.1f}s "
