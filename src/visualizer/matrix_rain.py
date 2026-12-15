@@ -1,30 +1,32 @@
-"""Dense cmatrix-style digital rain for the DeepShield visualizer (V2.5).
+"""Cmatrix-style digital rain background for the DeepShield visualizer.
 
 Visual-only decoration built on Textual 8.2.8's verified rendering
-lifecycle (see V2.4 notes): a background widget is visible only
-where no foreground widget covers the cell, and transparent
-foreground backgrounds do not reveal layers beneath. The renderer
-therefore combines:
-
-* ``MatrixRain`` — a non-focusable full-screen widget on the ``rain``
-  CSS layer painting an opaque near-black background with a dense
-  stream in **every** column (independent stream lengths, speeds and
-  idle gaps, like ``cmatrix``), visible in all uncovered cells;
-* ``RainPanel`` — a ``Static`` subclass (Phase 2 from V2.4) that
-  injects the same shared streams into *space cells only* inside
-  panels, so rain runs throughout the text areas while every
-  foreground glyph and style is preserved exactly. Any failure
-  fails safe to the original strip.
+lifecycle (see V2.4 notes): the compositor paints front-to-back, so
+a background widget is visible only where no foreground widget
+covers the cell, and transparent foreground backgrounds do not
+reveal layers beneath. ``MatrixRain`` is therefore a pure background
+layer: a non-focusable full-screen widget on the ``rain`` CSS layer
+(below the ``default`` layer every UI widget lives on) painting an
+opaque near-black background with cmatrix-style streams. Opaque
+foreground panels occlude it completely — rain shows only in empty
+terminal regions and can never overwrite, distort, or compete with
+UI text (readability is protected by construction, not by careful
+placement). Earlier panel-space injection (V2.4 Phase 2) was removed
+in this refinement for exactly that reason.
 
 ``RainState`` is a pure deterministic model (injectable seed,
 explicit resize, precomputed style gradients with shared ``Style``
 objects — no per-frame style allocation) so it is unit-testable
-without a Pilot and cheap on a CPU-only laptop. Every style the
-renderer emits carries an explicit opaque ``#080B09`` background:
-no cell is ever transparent, so no terminal wallpaper can show
-through. The visible screen's widget owns the timer; covered
-screens pause on suspend (Textual keeps their pumps alive), the
-user can pause with ``r``, and timers stop on unmount.
+without a Pilot and cheap on a CPU-only laptop. The gradient is
+exponential: only the single leading cell of each stream (and rare
+highlight cells) is bright electric green; most of each trail is
+subdued dark green fading to the background, with occasional teal
+cells for depth. Every style carries an explicit opaque ``#080B09``
+background: no cell is ever transparent, so no terminal wallpaper
+can show through. The visible screen's widget owns the single
+animation timer; covered screens pause on suspend (Textual keeps
+their pumps alive), the user can pause with ``r``, and timers stop
+on unmount.
 """
 
 from __future__ import annotations
@@ -33,13 +35,11 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from rich.cells import cell_len
 from rich.segment import Segment
 from rich.style import Style
 from textual.events import Resize
 from textual.strip import Strip
 from textual.widget import Widget
-from textual.widgets import Static
 
 from src.visualizer.theme import PALETTE
 
@@ -53,13 +53,20 @@ _TEAL = PALETTE["neon_teal"]           # #00CFA6
 
 
 def _gradient(fg_hex: str, stops: int = 16) -> tuple[str, ...]:
-    """Linear RGB fade from ``fg_hex`` to the background, head→tail."""
+    """Exponential RGB fade from ``fg_hex`` to the background, head→tail.
+
+    The ``**2.2`` falloff keeps only the leading edge bright: most of
+    each trail is subdued dark green (cinematic depth without a
+    uniformly bright screen), while the head — a single cell per
+    stream — carries the full electric green.
+    """
     fg = tuple(int(fg_hex[i:i + 2], 16) for i in (1, 3, 5))
     bg = tuple(int(_BG[i:i + 2], 16) for i in (1, 3, 5))
     out = []
     for i in range(stops):
         t = i / (stops - 1) if stops > 1 else 0.0
-        rgb = tuple(round(bg[c] + (fg[c] - bg[c]) * (1.0 - t)) for c in range(3))
+        factor = (1.0 - t) ** 2.2
+        rgb = tuple(round(bg[c] + (fg[c] - bg[c]) * factor) for c in range(3))
         out.append("#{:02X}{:02X}{:02X}".format(*rgb))
     return tuple(out)
 
@@ -74,7 +81,6 @@ _STYLE_HEAD = Style(color=_ELECTRIC, bgcolor=_BG, bold=True)
 _GREEN_STYLES = tuple(Style(color=hx, bgcolor=_BG) for hx in GREEN_GRADIENT)
 _TEAL_STYLES = tuple(Style(color=hx, bgcolor=_BG) for hx in TEAL_GRADIENT)
 _STYLE_SPACE = Style(bgcolor=_BG)
-_STYLE_PANEL_BG = Style.parse(f"on {PALETTE['panel_background']}")
 
 MAX_FPS = 12.0
 DEFAULT_FPS = 10.0
@@ -165,8 +171,11 @@ class RainState:
                 styles.append(_STYLE_HEAD)
                 continue
             bucket = min(15, int(i / span * 16))
-            if self._rng.random() < 0.10:  # occasional teal depth
+            roll = self._rng.random()
+            if roll < 0.05:  # occasional teal depth
                 styles.append(_TEAL_STYLES[bucket])
+            elif roll < 0.08:  # rare bright highlight in the trail
+                styles.append(_STYLE_HEAD)
             else:
                 styles.append(_GREEN_STYLES[bucket])
         speed = self._rng.choice((1.0, 1.0, 1.0, 1.0, 2.0))
@@ -380,25 +389,12 @@ class MatrixRain(Widget):
         self.refresh(layout=False)
 
     def _tick(self) -> None:
+        # Background only: foreground widgets render independently
+        # and are never repainted by the rain timer.
         if self._state is None or self.is_effectively_paused:
             return
         self._state.tick()
         self.refresh(layout=False)
-        # Panels containing no active rain cells need no repaint.
-        try:
-            screen = self.screen
-        except Exception:  # noqa: BLE001 - detached widget; nothing to do
-            return
-        for panel in screen.query(RainPanel):
-            try:
-                region = panel.content_region
-            except Exception:  # noqa: BLE001 - unarranged panel
-                continue
-            if region.width <= 0 or region.height <= 0:
-                continue
-            if self._state.active_in_rect(
-                    region.x, region.y, region.width, region.height):
-                panel.refresh(layout=False)
 
     # -- rendering ------------------------------------------------------------
 
@@ -411,74 +407,6 @@ class MatrixRain(Widget):
         # Screen-visible row: region.y tracks the screen scroll offset.
         abs_y = self.region.y + y
         return self._state.row_segments(abs_y, width)
-
-
-class RainPanel(Static):
-    """A ``Static`` panel whose blank cells may show the shared rain.
-
-    Only space cells that coincide with active rain cells are
-    replaced; every other cell (glyphs, styles, meta) is re-emitted
-    exactly as the base widget rendered it. Any error anywhere in
-    the injection returns the original strip — decoration must never
-    break foreground content.
-    """
-
-    def _rain_state(self) -> RainState | None:
-        try:
-            app = self.app
-        except Exception:  # noqa: BLE001 - unattached (standalone tests)
-            return None
-        state = getattr(app, "_rain_state", None)
-        return state if isinstance(state, RainState) else None
-
-    def render_line(self, y: int) -> Strip:
-        strip = super().render_line(y)
-        try:
-            return self._inject_rain(strip, y)
-        except Exception:  # noqa: BLE001 - fail safe to original rendering
-            return strip
-
-    def _inject_rain(self, strip: Strip, y: int) -> Strip:
-        state = self._rain_state()
-        if state is None:
-            return strip
-        region = self.content_region
-        if region.width <= 0 or region.height <= 0:
-            return strip
-        if not 0 <= y < region.height:
-            return strip
-        active = state.active_in_rect(region.x, region.y + y, region.width, 1)
-        if not active:
-            return strip
-        segments = getattr(strip, "_segments", None)
-        if segments is None or any(control for _, _, control in segments):
-            return strip
-        # Wide-char safety: never do cell surgery on exotic lines.
-        if any(cell_len(ch) != 1 for seg_text, _, _ in segments for ch in seg_text):
-            return strip
-        padded = strip.adjust_cell_length(region.width, _STYLE_PANEL_BG)
-        new_segments: list[Segment] = []
-        offset = 0
-        for seg_text, seg_style, _control in padded._segments:
-            buf: list[str] = []
-
-            def flush(buf: list[str] = buf, seg_style=seg_style) -> None:
-                if buf:
-                    new_segments.append(Segment("".join(buf), seg_style))
-                    buf.clear()
-
-            for i, ch in enumerate(seg_text):
-                # Rain keys on this row are rect-relative (dx, 0).
-                hit = active.get((offset + i, 0))
-                if hit is not None and ch == " ":
-                    # The only cells ever replaced: blank spaces.
-                    flush()
-                    new_segments.append(Segment(hit[0], hit[1]))
-                else:
-                    buf.append(ch)
-            flush()
-            offset += len(seg_text)
-        return Strip(new_segments)
 
 
 class RainScreenMixin:
@@ -526,6 +454,5 @@ __all__ = [
     "RainColumn",
     "RainState",
     "MatrixRain",
-    "RainPanel",
     "RainScreenMixin",
 ]
