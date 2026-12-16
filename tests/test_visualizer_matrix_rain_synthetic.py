@@ -25,7 +25,6 @@ from src.visualizer.matrix_rain import (
     RAIN_CHARSET,
     TEAL_GRADIENT,
     MatrixRain,
-    RainPanel,
     RainState,
     _validate_fps,
     active_column_count,
@@ -59,17 +58,6 @@ def _rows_of(svg: str) -> list[str]:
     for x, y, t in items:
         rows[round(float(y))].append((float(x), t))
     return ["".join(t for _, t in sorted(rows[y])).rstrip() for y in sorted(rows)]
-
-
-def _flatten(strip):
-    """Per-cell (char, style) list; strips in these tests are 1-cell/char."""
-    cells = []
-    for text, style, control in strip._segments:
-        if control:
-            continue
-        for ch in text:
-            cells.append((ch, style))
-    return cells
 
 
 class RainStateUnitTests(unittest.TestCase):
@@ -356,80 +344,67 @@ class RainPilotTests(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             self.assertIsInstance(app.screen, DashboardScreen)
 
-    async def test_panel_injection_preserves_every_glyph(self):
+    async def test_panels_are_plain_static_rain_stays_behind(self):
+        # Panel protection by construction: every panel is a plain
+        # opaque Static; the only rain widget is the background
+        # MatrixRain on the layer beneath. Enforced across screens.
         app, _, _ = self._make_app()
         async with app.run_test(size=(80, 24)) as pilot:
             await self._to_dashboard(app, pilot)
-            # Freeze timer-driven ticks, then advance the shared
-            # state manually so the sampled frame is deterministic
-            # (a live frame may legitimately have no rain cell over
-            # an internal space of a given panel).
+            for panel_id in ("#dash-title", "#dash-engine",
+                             "#validation-status", "#dash-note"):
+                panel = app.screen.query_one(panel_id)
+                self.assertIs(type(panel), Static, panel_id)
+            self.assertEqual(len(app.screen.query(MatrixRain)), 1)
+            for panel_id in ("#boot-title", "#boot-log", "#boot-hint"):
+                self.assertIs(
+                    type(app._boot_screen.query_one(panel_id)), Static)
+            self.assertEqual(
+                len(app._boot_screen.query(MatrixRain)), 1)
+            await pilot.press("m")
+            await pilot.pause()
+            for panel_id in ("#intel-title", "#intel-body", "#intel-hint"):
+                self.assertIs(
+                    type(app.screen.query_one(panel_id)), Static)
+            self.assertEqual(len(app.screen.query(MatrixRain)), 1)
+            await pilot.press("escape")
+            await pilot.pause()
+            await pilot.press("?")
+            await pilot.pause()
+            statics = [w for w in app.screen.query("*")
+                       if isinstance(w, Static)]
+            self.assertTrue(statics)
+            self.assertTrue(all(type(w) is Static for w in statics))
+            self.assertEqual(len(app.screen.query(MatrixRain)), 1)
+
+    async def test_no_rain_inside_panel_text_area(self):
+        app, _, _ = self._make_app()
+        # Tall terminal: at 80x24 the status panel is below the fold.
+        async with app.run_test(size=(80, 40)) as pilot:
+            await self._to_dashboard(app, pilot)
+            # Freeze timer ticks, then advance rain behind the UI:
+            # panel interiors must stay exactly the foreground text.
             rain_widget = app.screen.query_one("#matrix-rain", MatrixRain)
             rain_widget.set_user_paused(True)
-            panel_ids = ("#dash-title", "#dash-engine", "#validation-status")
-            replaced_total = 0
-            for _attempt in range(300):
+            panel = app.screen.query_one("#validation-status", Static)
+            panel.update(Text("FAIL … ─ RED-TEXT", style="#FF4545"))
+            for _ in range(50):
                 app._rain_state.tick()
-                replaced_total = 0
-                invariant_ok = True
-                for panel_id in panel_ids:
-                    panel = app.screen.query_one(panel_id, RainPanel)
-                    for y in range(panel.content_region.height):
-                        original = _flatten(Static.render_line(panel, y))
-                        injected = _flatten(panel.render_line(y))
-                        # Injection never drops cells; it may pad to
-                        # content width, or return the original
-                        # (unpadded) strip when the row has no rain.
-                        self.assertGreaterEqual(
-                            len(injected), len(original), (panel_id, y))
-                        self.assertLessEqual(
-                            len(injected), panel.content_region.width,
-                            (panel_id, y))
-                        for i, (och, ostyle) in enumerate(original):
-                            ich, istyle = injected[i]
-                            if och != " ":
-                                if ich != och or istyle.color != ostyle.color:
-                                    invariant_ok = False
-                            else:
-                                self.assertTrue(
-                                    ich == " " or ich in RAIN_CHARSET,
-                                    (panel_id, y, i, repr(ich)))
-                                replaced_total += ich != " "
-                        # Trailing cells added by padding may only be
-                        # spaces or rain chars.
-                        for ich, _ in injected[len(original):]:
-                            self.assertTrue(
-                                ich == " " or ich in RAIN_CHARSET)
-                            replaced_total += ich != " "
-                self.assertTrue(invariant_ok)
-                if replaced_total > 0:
-                    break
-            # Phase 2 must actually render: at this seed some blank
-            # cell (internal or padding) shows a rain glyph in the
-            # dashboard panels within a bounded number of ticks.
-            self.assertGreater(replaced_total, 0)
-
-    async def test_panel_injection_alert_style_and_wide_chars(self):
-        app, _, _ = self._make_app()
-        async with app.run_test(size=(80, 24)) as pilot:
-            await self._to_dashboard(app, pilot)
-            await pilot.pause(0.3)
-            # Red-alert + ellipsis/dash glyphs survive injection.
-            panel = app.screen.query_one("#validation-status", RainPanel)
-            panel.update(Text("FAIL … ─ │ RED-TEXT", style="#FF4545"))
             await pilot.pause(0.2)
-            joined = ""
-            for y in range(panel.content_region.height):
-                original = _flatten(Static.render_line(panel, y))
-                injected = _flatten(panel.render_line(y))
-                for i, (och, ostyle) in enumerate(original):
-                    ich, istyle = injected[i]
-                    if och != " ":
-                        self.assertEqual(ich, och, (y, i))
-                        self.assertEqual(istyle.color, ostyle.color, (y, i))
-                    joined += ich
-            self.assertIn("FAIL", joined)
-            self.assertIn("RED-TEXT", joined)
+            rows = [r.replace("&#160;", " ")
+                    for r in _rows_of(app.export_screenshot())]
+            status_rows = [r for r in rows if "FAIL" in r]
+            self.assertTrue(status_rows)
+            for row in status_rows:
+                # Inside the borders only the authored text remains:
+                # no rain glyphs in spaces or padding. (Chars outside
+                # the borders are margins, where rain belongs.)
+                interior = row[row.index("│") + 1:row.rindex("│")]
+                self.assertEqual(interior.strip(), "FAIL … ─ RED-TEXT")
+            # ...while rain is still visibly falling in empty regions.
+            top_row = rows[0] if rows else ""
+            self.assertTrue(
+                any(ch in top_row for ch in "<>{}#$%&*+-=;:"), top_row)
 
     async def test_screenshot_words_intact_and_rain_visible(self):
         app, _, _ = self._make_app()
@@ -532,29 +507,24 @@ class RainPilotTests(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             self.assertIsInstance(app.screen, DashboardScreen)
 
-    async def test_panel_rain_segments_are_opaque(self):
+    async def test_panel_backgrounds_are_opaque(self):
+        # Panel protection: every panel paints a fully opaque dark
+        # background (no alpha), so the rain layer behind can never
+        # show through or compromise text contrast.
         app, _, _ = self._make_app()
         async with app.run_test(size=(80, 24)) as pilot:
             await self._to_dashboard(app, pilot)
-            rain_widget = app.screen.query_one("#matrix-rain", MatrixRain)
-            rain_widget.set_user_paused(True)
-            panel = app.screen.query_one("#dash-engine", RainPanel)
-            checked = 0
-            for _attempt in range(300):
-                app._rain_state.tick()
-                for y in range(panel.content_region.height):
-                    original = _flatten(Static.render_line(panel, y))
-                    injected = _flatten(panel.render_line(y))
-                    for i, (och, _ostyle) in enumerate(original):
-                        ich, istyle = injected[i]
-                        if och == " " and ich != " ":
-                            self.assertEqual(
-                                istyle.bgcolor.triplet, (8, 11, 9),
-                                (y, i, ich))  # opaque #080B09, no bleed
-                            checked += 1
-                if checked:
-                    break
-            self.assertGreater(checked, 0)
+            for panel_id in ("#dash-title", "#dash-engine",
+                             "#validation-status", "#dash-note"):
+                panel = app.screen.query_one(panel_id, Static)
+                bg = panel.styles.background
+                self.assertEqual(bg.a, 1.0, panel_id)
+                self.assertEqual(bg.rgb, (11, 16, 12), panel_id)
+            # The rain widget and screen base are opaque too.
+            rain = app.screen.query_one("#matrix-rain", MatrixRain)
+            self.assertEqual(rain.styles.background.rgb, (8, 11, 9))
+            self.assertEqual(
+                app.screen.styles.background.rgb, (8, 11, 9))
 
 
 class DenseRainV25Tests(unittest.TestCase):
@@ -611,7 +581,10 @@ class DenseRainV25Tests(unittest.TestCase):
                 for style in col.styles:
                     hx = "#" + "".join(
                         f"{v:02X}" for v in style.color.triplet)
-                    if hx in green_set:
+                    # Exclude electric head/highlight cells (bright by
+                    # design at any depth); the trail gradient itself
+                    # must fade monotonically head→tail.
+                    if hx in green_set and hx != "#00FF41":
                         green_lums.append(self._luminance(style.color.triplet))
                 if len(green_lums) >= 6:
                     self.assertGreater(green_lums[0], green_lums[-1])
@@ -622,6 +595,21 @@ class DenseRainV25Tests(unittest.TestCase):
             if checked >= 3:
                 break
         self.assertGreaterEqual(checked, 1)
+
+    def test_trail_gradient_is_subdued(self):
+        # Cinematic hierarchy: heads are the only full-brightness
+        # cells; mid-trail is a small fraction of electric luminance
+        # and the tail approaches the background.
+        def lum(hexstr):
+            return self._luminance(tuple(
+                int(hexstr[i:i + 2], 16) for i in (1, 3, 5)))
+
+        head = lum("#00FF41")
+        self.assertLess(lum(GREEN_GRADIENT[8]), 0.35 * head)
+        self.assertLess(lum(GREEN_GRADIENT[12]), 0.15 * head)
+        self.assertLess(lum(GREEN_GRADIENT[-1]), 0.08 * head)
+        lums = [lum(h) for h in GREEN_GRADIENT]
+        self.assertTrue(all(a >= b for a, b in zip(lums, lums[1:])))
 
     def test_teal_occasional_and_never_at_head(self):
         state = RainState(80, 24, seed=8)

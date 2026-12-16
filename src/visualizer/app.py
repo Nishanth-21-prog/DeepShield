@@ -22,7 +22,6 @@ from src.visualizer import theme
 from src.visualizer.matrix_rain import (
     DEFAULT_FPS,
     MatrixRain,
-    RainPanel,
     RainScreenMixin,
     RainState,
     _validate_fps,
@@ -37,7 +36,7 @@ class _HelpScreen(RainScreenMixin, ModalScreen):
         rain = self._matrix_rain_widget()
         if rain is not None:
             yield rain
-        yield RainPanel(
+        yield Static(
             "KEYS\n\n"
             "q        Quit\n"
             "?        This help\n"

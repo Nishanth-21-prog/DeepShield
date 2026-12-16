@@ -14,7 +14,7 @@ from textual.app import ComposeResult
 from textual.screen import Screen
 from textual.widgets import Static
 
-from src.visualizer.matrix_rain import RainPanel, RainScreenMixin
+from src.visualizer.matrix_rain import RainScreenMixin
 
 
 def _engine_body(integrity, predictor, counters) -> str:
@@ -51,29 +51,29 @@ class DashboardScreen(RainScreenMixin, Screen):
             "DEEPSHIELD // NETWORK INTRUSION DETECTION\n"
             "COMMAND CENTRE"
         )
-        yield RainPanel(title, classes="panel title", id="dash-title")
+        yield Static(title, classes="panel title", id="dash-title")
 
         if integrity is None or predictor is None:
-            yield RainPanel(
+            yield Static(
                 "ENGINE STATE: NOT INITIALIZED",
                 classes="panel alert",
                 id="dash-engine",
             )
         else:
-            yield RainPanel(
+            yield Static(
                 _engine_body(integrity, predictor, counters),
                 classes="panel",
                 id="dash-engine",
             )
 
-        yield RainPanel(
+        yield Static(
             "VALIDATION: not started — press v to run offline "
             "CIC-IDS2017 validation inference (c cancels).",
             classes="panel",
             id="validation-status",
         )
 
-        yield RainPanel(
+        yield Static(
             "Intelligence views (after a validation run): "
             "m class metrics · x confusion matrix · "
             "a attack-miss analysis · b BENIGN false alarms. "

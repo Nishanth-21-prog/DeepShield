@@ -15,7 +15,7 @@ from textual.screen import Screen
 from textual.widgets import Static
 
 from src.visualizer import config as cfg
-from src.visualizer.matrix_rain import RainPanel, RainScreenMixin
+from src.visualizer.matrix_rain import RainScreenMixin
 
 
 _STYLE_MAP = {
@@ -45,14 +45,14 @@ class BootScreen(RainScreenMixin, Screen):
         rain = self._matrix_rain_widget()
         if rain is not None:
             yield rain
-        yield RainPanel(
+        yield Static(
             "DEEPSHIELD // NETWORK INTRUSION DETECTION\n"
             "MATRIX VISUALIZER",
             classes="panel title",
             id="boot-title",
         )
-        yield RainPanel("", classes="panel", id="boot-log")
-        yield RainPanel(
+        yield Static("", classes="panel", id="boot-log")
+        yield Static(
             "Verifying frozen model… completes before entry. "
             "Press any key to skip the pause once ready.",
             classes="panel dim",

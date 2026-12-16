@@ -17,7 +17,7 @@ from textual.widgets import Static
 
 from src.visualizer import intelligence as intel
 from src.visualizer import theme
-from src.visualizer.matrix_rain import RainPanel, RainScreenMixin
+from src.visualizer.matrix_rain import RainScreenMixin
 
 _STYLE_KEYS = {
     "": theme.PALETTE["primary_text"],
@@ -73,16 +73,16 @@ class _IntelligenceScreen(RainScreenMixin, Screen):
         rain = self._matrix_rain_widget()
         if rain is not None:
             yield rain
-        yield RainPanel(
+        yield Static(
             f"DEEPSHIELD // NETWORK INTRUSION DETECTION\n{self.TITLE_TEXT}",
             classes="panel title", id="intel-title",
         )
         yield VerticalScroll(
-            RainPanel(_to_text(self.body_lines()), classes="panel",
+            Static(_to_text(self.body_lines()), classes="panel",
                       id="intel-body"),
             id="intel-scroll",
         )
-        yield RainPanel(self.FOOTER_HINT, classes="panel dim", id="intel-hint")
+        yield Static(self.FOOTER_HINT, classes="panel dim", id="intel-hint")
 
     def on_mount(self) -> None:
         try:
