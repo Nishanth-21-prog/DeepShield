@@ -1,0 +1,8 @@
+# DeepShield development/test dependencies — DEV-ONLY.
+#
+# Runtime dependencies live in the existing .venv and the DELTA-ONLY
+# manifests (requirements-lightgbm.txt, requirements-visualizer.txt);
+# do not add packages from this file to those manifests.
+# Install into the existing project .venv with:
+#   .venv/bin/python -m pip install -r requirements-dev.txt
+pytest==9.2.0
