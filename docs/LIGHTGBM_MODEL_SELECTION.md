@@ -135,3 +135,24 @@ not list LightGBM experiment outputs or cap-5 weights, which is why this
 record carries its own hashes. The interrupted initial run directory
 `model_outputs/lightgbm/lightgbm_unweighted/` is a separate preserved stub,
 not one of the three completed experiments above.
+
+## F. Addendum (2026-12-20): final test evaluation completed
+
+Subsequent to the validation-based selection recorded above, the
+frozen selected candidate (`lightgbm_unweighted_run2`) underwent its
+one-time final untouched-test evaluation under separate explicit
+approval (guarded evaluator:
+`src/evaluation/final_lightgbm_test_evaluation.py`). Evaluation
+state is **COMPLETED** (`reports/final_evaluation/lightgbm_unweighted_run2/evaluation_state.json`,
+the authoritative completion record): **423,559 test rows evaluated,
+338 errors**. The summary file retains its pre-transition
+`REPORTS_VERIFIED_PENDING_COMPLETION` value by design and must not be
+read as the final status; historical report files are not rewritten.
+
+This addendum supersedes only the pre-evaluation status statements
+above (e.g. §D point 7 and the introduction). The model-selection
+rationale in §A–§C is preserved unchanged: selection was made on
+validation evidence alone, **before** final test evaluation, and the
+final test results did not influence the choice of
+`lightgbm_unweighted_run2` or the historical status of Experiments 2
+and 3. The frozen checkpoint and configuration remain unchanged.

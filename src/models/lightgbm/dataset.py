@@ -279,6 +279,81 @@ def load_real_datasets(
     return X_train, y_train, X_val, y_val, metadata, ordered_class_names(metadata)
 
 
+def _class_labels_from_weight_metadata(cw_meta, expected_num_classes):
+    """Derive class labels in class-index order from weight metadata.
+
+    The generated format has no ``order`` field: labels are the keys of
+    ``class_weights``, ordered by each entry's ``class_index``. A legacy
+    ``order`` list is still accepted for backward compatibility, but only
+    when it agrees with the ``class_weights`` derivation. Malformed
+    metadata raises ``ValueError`` (never silently accepted).
+    """
+    if expected_num_classes < 1:
+        raise ValueError(
+            f"expected_num_classes must be >= 1, got {expected_num_classes!r}."
+        )
+    if not isinstance(cw_meta, dict):
+        raise ValueError("Class-weight metadata must be a JSON object.")
+
+    derived = None
+    class_weights = cw_meta.get("class_weights")
+    if class_weights is not None:
+        if not isinstance(class_weights, dict) or not class_weights:
+            raise ValueError("Class-weight metadata 'class_weights' must be a non-empty object.")
+        by_index: dict[int, str] = {}
+        for label, entry in class_weights.items():
+            if not isinstance(label, str) or not label:
+                raise ValueError("Class-weight metadata labels must be non-empty strings.")
+            if not isinstance(entry, dict) or "class_index" not in entry:
+                raise ValueError(
+                    f"Class-weight metadata entry for {label!r} lacks 'class_index'."
+                )
+            idx = entry["class_index"]
+            if isinstance(idx, bool) or not isinstance(idx, int):
+                raise ValueError(
+                    f"Class-weight metadata class_index for {label!r} must be an integer."
+                )
+            if idx in by_index:
+                raise ValueError(
+                    f"Duplicate class_index {idx} in class-weight metadata."
+                )
+            by_index[idx] = label
+        if set(by_index) != set(range(expected_num_classes)):
+            raise ValueError(
+                "Class-weight metadata class_index values must be exactly "
+                f"0..{expected_num_classes - 1}, got {sorted(by_index)}."
+            )
+        derived = [by_index[i] for i in range(expected_num_classes)]
+
+    order = cw_meta.get("order")
+    if order is not None:
+        if not isinstance(order, (list, tuple)):
+            raise ValueError("Class-weight metadata 'order' must be a list of labels.")
+        order = list(order)
+        if (
+            len(order) != expected_num_classes
+            or any(not isinstance(label, str) or not label for label in order)
+            or len(set(order)) != len(order)
+        ):
+            raise ValueError(
+                "Class-weight metadata 'order' must list each of the "
+                f"{expected_num_classes} class labels exactly once."
+            )
+        if derived is not None and order != derived:
+            raise ValueError(
+                "Class-weight metadata 'order' disagrees with the labels "
+                "derived from 'class_weights' class_index values."
+            )
+        return order
+
+    if derived is None:
+        raise ValueError(
+            "Class-weight metadata must contain 'class_weights' with "
+            "per-class 'class_index' entries (or a legacy 'order' list)."
+        )
+    return derived
+
+
 def load_class_weights(
     weights_path: Path | str = CLASS_WEIGHTS_NPZ,
     *,
@@ -287,6 +362,7 @@ def load_class_weights(
     expected_num_classes: int = EXPECTED_NUM_CLASSES,
     expected_num_features: int = EXPECTED_NUM_FEATURES,
     validate_against_metadata: bool = True,
+    expected_raw_weight_cap: float | None = None,
 ) -> tuple[np.ndarray, list[str]]:
     """Load the existing capped square-root class weights (read-only).
 
@@ -294,7 +370,13 @@ def load_class_weights(
     Validates shape, finiteness, positivity and class ordering. When
     ``validate_against_metadata`` is set (real-data path) the weights are
     cross-checked against both metadata files; synthetic tests may use a
-    small synthetic metadata pair instead.
+    small synthetic metadata pair instead. When it is disabled, labels are
+    derived from the class-weight metadata's ``class_weights`` entries
+    ordered by ``class_index`` (the generated format; a consistent legacy
+    ``order`` list is also accepted). When ``expected_raw_weight_cap``
+    is supplied, the on-disk metadata's declared raw cap (and every raw
+    weight) is verified against it unconditionally, regardless of
+    ``validate_against_metadata``.
     """
     if validate_against_metadata:
         metadata = load_and_validate_metadata(
@@ -304,14 +386,12 @@ def load_class_weights(
         )
         expected_labels = ordered_class_names(metadata)
     else:
-        metadata = {
-            "inverse_label_mapping": {
-                str(i): name for i, name in enumerate(
-                    json.loads(Path(class_weights_metadata_path).read_text())["order"]
-                )
-            }
-        }
-        expected_labels = ordered_class_names(metadata)
+        cw_meta_labels = json.loads(
+            Path(class_weights_metadata_path).read_text(encoding="utf-8")
+        )
+        expected_labels = _class_labels_from_weight_metadata(
+            cw_meta_labels, expected_num_classes
+        )
 
     with np.load(Path(weights_path), allow_pickle=False) as archive:
         required = {"labels", "class_indices", "counts", "raw_weights", "weights"}
@@ -340,6 +420,42 @@ def load_class_weights(
         raise ValueError(f"class_indices must equal 0..{expected_num_classes - 1}.")
     if labels != expected_labels:
         raise ValueError("Class weight labels do not match preprocessing metadata order.")
+
+    # Expected-cap enforcement is unconditional: whenever a caller supplies
+    # an expected raw cap, the metadata on disk must declare exactly that
+    # cap (and the capped-square-root / training-only strategy), and no raw
+    # weight may exceed it. This holds even when the general metadata
+    # cross-validation below is disabled, so a cap-5 configuration can
+    # never silently load cap-20 weights (or vice versa).
+    if expected_raw_weight_cap is not None:
+        expected_cap = float(expected_raw_weight_cap)
+        if not np.isfinite(expected_cap) or expected_cap <= 0:
+            raise ValueError(
+                f"expected_raw_weight_cap must be finite and > 0, got {expected_raw_weight_cap!r}."
+            )
+        cw_meta_cap = json.loads(
+            Path(class_weights_metadata_path).read_text(encoding="utf-8")
+        )
+        if cw_meta_cap.get("strategy") != "capped_square_root_inverse_frequency":
+            raise ValueError(
+                "Class-weight metadata strategy mismatch for expected-cap check: "
+                f"{cw_meta_cap.get('strategy')!r}."
+            )
+        if cw_meta_cap.get("training_only") is not True:
+            raise ValueError("Class-weight metadata is not training-only.")
+        meta_cap_raw = cw_meta_cap.get("raw_weight_cap")
+        if meta_cap_raw is None or not np.isclose(
+            float(meta_cap_raw), expected_cap, rtol=1e-9, atol=1e-12
+        ):
+            raise ValueError(
+                f"Class-weight raw cap mismatch: metadata declares {meta_cap_raw!r}, "
+                f"expected {expected_cap!r}."
+            )
+        if np.any(raw_weights > expected_cap * (1.0 + 1e-9) + 1e-12):
+            raise ValueError(
+                f"Raw class weight exceeds expected cap {expected_cap}: "
+                f"max raw weight {float(raw_weights.max())}."
+            )
 
     if validate_against_metadata:
         # Cross-check counts and both weight vectors against the verified
