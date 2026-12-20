@@ -206,6 +206,18 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=str(kwargs)):
                 LightGBMConfig(**kwargs)
 
+    def test_experiment_name_strict_end_and_length(self):
+        # fullmatch semantics: a trailing newline must not slip past
+        # the end anchor, and names are capped at 128 characters.
+        for bad in ("abc\n", "abc\r\n", "a" * 129, "a" * 300):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                LightGBMConfig(experiment_name=bad)
+        # Existing valid names (and the 128-char boundary) still pass.
+        for good in ("lightgbm_unweighted_run2", "lightgbm_weighted_cap5_run1",
+                     "a", "A1._-x", "a" * 128):
+            cfg = LightGBMConfig(experiment_name=good)
+            self.assertEqual(cfg.experiment_name, good)
+
 
 def synthetic_metadata(tmp: Path, n_features=3, classes=("a", "b", "c")) -> Path:
     meta = {
@@ -1073,6 +1085,149 @@ class GuardTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare_experiment_output_dir(target)
         self.assertFalse(target.exists())
+
+    def test_both_registered_weight_directories_protected(self):
+        # Neither registered weight-artifact directory (cap-20 or cap-5)
+        # may be used as an experiment output root, via the prepare
+        # helper or via run_real_experiment preflight.
+        for dirname in ("class_weights", "class_weights_cap5"):
+            protected_root = (
+                PROJECT_ROOT
+                / f"data/processed/deepshield_work/{dirname}"
+            )
+            target = protected_root / "evil_exp"
+            with self.assertRaises(ValueError, msg=dirname):
+                prepare_experiment_output_dir(target)
+            self.assertFalse(target.exists(), msg=dirname)
+            with tempfile.TemporaryDirectory() as td:
+                cfg = small_config(
+                    experiment_name="evil_exp",
+                    output_root=protected_root,
+                    reports_root=Path(td) / "reports",
+                )
+                with patch.object(
+                    train_module, "load_real_datasets",
+                    side_effect=AssertionError("dataset loader invoked"),
+                ) as mock_load:
+                    with self.assertRaises(ValueError, msg=dirname):
+                        run_real_experiment(cfg)
+                    mock_load.assert_not_called()
+                self.assertFalse(target.exists(), msg=dirname)
+
+    def test_prepare_output_dir_atomic_claim_second_fails_unmodified(self):
+        # os.mkdir claim: the first caller wins; a second sequential or
+        # concurrent attempt fails without modifying the first claim.
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            exp_dir = tmp / "out" / "exp_claim"
+            prepare_experiment_output_dir(exp_dir)
+            marker = exp_dir / "configs" / "sentinel.txt"
+            marker.write_text("first-claim")
+            snapshot = {
+                str(p.relative_to(exp_dir)): p.read_bytes()
+                for p in sorted(exp_dir.rglob("*")) if p.is_file()
+            }
+            with self.assertRaises(FileExistsError):
+                prepare_experiment_output_dir(exp_dir)
+            after = {
+                str(p.relative_to(exp_dir)): p.read_bytes()
+                for p in sorted(exp_dir.rglob("*")) if p.is_file()
+            }
+            self.assertEqual(after, snapshot)
+            self.assertEqual(marker.read_text(), "first-claim")
+
+            # Concurrent claims: exactly one of eight attempts succeeds.
+            import threading
+            from concurrent.futures import ThreadPoolExecutor
+
+            race_dir = tmp / "out" / "exp_race"
+            barrier = threading.Barrier(8)
+
+            def claim():
+                barrier.wait(timeout=30)
+                try:
+                    prepare_experiment_output_dir(race_dir)
+                    return "ok"
+                except FileExistsError:
+                    return "blocked"
+
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(lambda _: claim(), range(8)))
+            self.assertEqual(results.count("ok"), 1, results)
+            self.assertEqual(results.count("blocked"), 7, results)
+            for sub in ("configs", "checkpoints", "metrics", "reports"):
+                self.assertTrue((race_dir / sub).is_dir(), msg=sub)
+
+    def test_invalid_cap_path_combination_fails_preflight_before_loading(self):
+        # Preflight must validate NPZ+metadata+expected cap together via
+        # load_class_weights before the real dataset loader is invoked.
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cfg = small_config(
+                experiment_name="exp_bad_cap",
+                use_class_weights=True,
+                class_weights_npz=tmp / "custom_weights.npz",
+                class_weights_metadata_path=tmp / "custom_weights.json",
+                class_weight_raw_cap=5.0,
+                output_root=tmp / "out",
+                reports_root=tmp / "reports",
+            )
+
+            def fake_load(npz, *, class_weights_metadata_path,
+                          expected_raw_weight_cap):
+                raise ValueError("synthetic cap/path mismatch")
+
+            with patch.object(
+                train_module, "load_class_weights", side_effect=fake_load
+            ) as mock_weights, patch.object(
+                train_module, "load_real_datasets",
+                side_effect=AssertionError("dataset loader invoked"),
+            ) as mock_load:
+                with self.assertRaises(ValueError):
+                    run_real_experiment(cfg)
+                mock_weights.assert_called_once_with(
+                    cfg.class_weights_npz,
+                    class_weights_metadata_path=cfg.class_weights_metadata_path,
+                    expected_raw_weight_cap=5.0,
+                )
+                mock_load.assert_not_called()
+
+    def test_preflight_accepts_temporary_custom_weight_paths(self):
+        # Registered-only paths are NOT enforced: temporary custom
+        # NPZ/metadata destinations remain valid in preflight.
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cfg = small_config(
+                experiment_name="exp_custom_weights",
+                use_class_weights=True,
+                class_weights_npz=tmp / "custom" / "weights.npz",
+                class_weights_metadata_path=tmp / "custom" / "weights.json",
+                class_weight_raw_cap=5.0,
+                output_root=tmp / "out",
+                reports_root=tmp / "reports",
+            )
+            fake_weights = (
+                np.ones(NUM_CLASSES),
+                [f"class_{i}" for i in range(NUM_CLASSES)],
+            )
+            with patch.object(
+                train_module, "load_class_weights", return_value=fake_weights
+            ) as mock_weights:
+                exp_dir, reports_dir = (
+                    train_module._preflight_output_destinations(cfg)
+                )
+            mock_weights.assert_called_once_with(
+                cfg.class_weights_npz,
+                class_weights_metadata_path=cfg.class_weights_metadata_path,
+                expected_raw_weight_cap=5.0,
+            )
+            self.assertEqual(exp_dir, tmp / "out" / "exp_custom_weights")
+            self.assertEqual(
+                reports_dir, tmp / "reports" / "exp_custom_weights"
+            )
+            # Preflight validates without creating output directories.
+            self.assertFalse(exp_dir.exists())
+            self.assertFalse(reports_dir.exists())
 
 
 class ExperimentNameCliTests(unittest.TestCase):

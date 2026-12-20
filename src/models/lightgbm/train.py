@@ -36,6 +36,7 @@ import math
 import os
 from pathlib import Path
 import shutil
+import tempfile
 import time
 from typing import Any
 
@@ -50,6 +51,7 @@ from src.models.lightgbm.config import (
     config_to_dict,
     unweighted_config,
     weighted_config,
+    weighted_cap5_config,
 )
 from src.models.lightgbm.dataset import (
     load_class_weights,
@@ -84,6 +86,7 @@ _PROTECTED_OUTPUT_DIRS = [
     PROJECT_ROOT / "data/processed/deepshield_work/model_outputs/resmlp",
     PROJECT_ROOT / "data/processed/deepshield_work/preprocessed",
     PROJECT_ROOT / "data/processed/deepshield_work/class_weights",
+    PROJECT_ROOT / "data/processed/deepshield_work/class_weights_cap5",
     PROJECT_ROOT / "data/processed/deepshield_work/baseline_samples",
     PROJECT_ROOT / "data/processed/deepshield_work/reports",
     PROJECT_ROOT / "data/processed/splits",
@@ -175,13 +178,19 @@ def prepare_experiment_output_dir(exp_dir: Path | str) -> Path:
     """
     exp_dir = Path(exp_dir)
     _assert_output_not_protected(exp_dir)
-    if exp_dir.exists():
+    # Atomic write-once claim: os.mkdir without exist_ok succeeds for
+    # exactly one caller; concurrent losers get FileExistsError here
+    # instead of racing into shared subdirectories.
+    exp_dir.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.mkdir(exp_dir)
+    except FileExistsError:
         raise FileExistsError(
             f"Experiment output directory already exists: {exp_dir}. "
             "Refusing to overwrite historical artifacts; choose a new experiment_name."
-        )
+        ) from None
     for sub in OUTPUT_SUBDIRS:
-        (exp_dir / sub).mkdir(parents=True, exist_ok=True)
+        (exp_dir / sub).mkdir()
     return exp_dir
 
 
@@ -215,6 +224,16 @@ def _preflight_output_destinations(
     if reports_dir.exists():
         raise FileExistsError(
             f"Reports directory already exists: {reports_dir}. Refusing to overwrite."
+        )
+    if config.use_class_weights:
+        # Validate NPZ + metadata + expected raw cap together via the
+        # loader's own rules (existence, shapes, ordering, cap pairing)
+        # before any real dataset is loaded. The artifacts are tiny;
+        # run_real_experiment re-loads them when building sample weights.
+        load_class_weights(
+            config.class_weights_npz,
+            class_weights_metadata_path=config.class_weights_metadata_path,
+            expected_raw_weight_cap=config.class_weight_raw_cap,
         )
     return exp_dir, reports_dir
 
@@ -252,9 +271,17 @@ def predict_proba_in_chunks(
 
 def _save_booster_atomic(booster: Any, dest: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".tmp")
-    booster.save_model(str(tmp))
-    os.replace(tmp, dest)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(dest.parent), prefix=f".{dest.name}.", suffix=".tmp"
+    )
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        booster.save_model(str(tmp))
+        os.replace(tmp, dest)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     return dest
 
 
@@ -411,6 +438,17 @@ def train_model(
                 "feature_count": int(X_train.shape[1]),
                 "test_data_used": False,
                 "class_weighted": bool(config.use_class_weights),
+                "class_weight_raw_cap": (
+                    float(config.class_weight_raw_cap) if config.use_class_weights else None
+                ),
+                "class_weights_npz": (
+                    str(config.class_weights_npz) if config.use_class_weights else None
+                ),
+                "class_weights_metadata": (
+                    str(config.class_weights_metadata_path)
+                    if config.use_class_weights
+                    else None
+                ),
                 "parameters": params,
                 "lightgbm_version": lgb.__version__,
                 "scikit_learn_version": sklearn.__version__,
@@ -473,7 +511,9 @@ def _write_training_report(
         f"- feature_fraction={config.feature_fraction}, bagging_fraction={config.bagging_fraction} "
         f"(freq={config.bagging_freq}), lambda_l1={config.lambda_l1}, lambda_l2={config.lambda_l2}",
         f"- min_data_in_leaf={config.min_data_in_leaf}, num_threads={config.num_threads}, seed={config.seed}",
-        f"- Class weights used: {config.use_class_weights} (training only; validation unweighted)",
+        f"- Class weights used: {config.use_class_weights} "
+        f"(raw cap={config.class_weight_raw_cap if config.use_class_weights else None}; "
+        f"training only; validation unweighted)",
         f"- Early stopping: validation macro-F1, block={config.eval_block_rounds} rounds, "
         f"patience={config.early_stopping_patience_rounds} rounds, min_delta={config.early_stopping_min_delta}",
         f"- Max rounds: {config.max_boost_rounds} · LightGBM {lgb.__version__}",
@@ -520,7 +560,11 @@ def run_real_experiment(config: LightGBMConfig) -> dict[str, Any]:
 
     sample_weight = None
     if config.use_class_weights:
-        weights_by_class, weight_names = load_class_weights()
+        weights_by_class, weight_names = load_class_weights(
+            config.class_weights_npz,
+            class_weights_metadata_path=config.class_weights_metadata_path,
+            expected_raw_weight_cap=config.class_weight_raw_cap,
+        )
         if weight_names != class_names:
             raise RuntimeError("Class-weight ordering does not match metadata.")
         sample_weight = sample_weights_for_labels(y_train, weights_by_class)
@@ -561,8 +605,17 @@ def run_real_experiment(config: LightGBMConfig) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="DeepShield LightGBM training (approval-gated).")
     parser.add_argument(
-        "--experiment", choices=["unweighted", "weighted"], default="unweighted",
-        help="Experiment preset: unweighted (Exp1) or weighted (Exp2).",
+        "--experiment", choices=["unweighted", "weighted", "weighted_cap5"],
+        default="unweighted",
+        help="Experiment preset: unweighted (Exp1), weighted cap-20 (Exp2), "
+        "or weighted cap-5 (Exp3).",
+    )
+    parser.add_argument(
+        "--experiment-name", default=None,
+        help="Override the preset experiment name. Must be a new, unused "
+             "name: existing experiment/report directories are refused by "
+             "preflight and are never overwritten. Omit to keep the preset "
+             "default name.",
     )
     parser.add_argument(
         "--execute-real-training", action="store_true",
@@ -579,7 +632,20 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    config = unweighted_config() if args.experiment == "unweighted" else weighted_config()
+    config_factory = {
+        "unweighted": unweighted_config,
+        "weighted": weighted_config,
+        "weighted_cap5": weighted_cap5_config,
+    }[args.experiment]
+    overrides = (
+        {"experiment_name": args.experiment_name}
+        if args.experiment_name is not None
+        else {}
+    )
+    # LightGBMConfig validation (in the factories) rejects unsafe names.
+    # run_real_experiment() then re-checks both output destinations
+    # (write-once + protected paths) before any dataset is loaded.
+    config = config_factory(**overrides)
     summary = run_real_experiment(config)
     print(json.dumps(summary, indent=2))
     return 0

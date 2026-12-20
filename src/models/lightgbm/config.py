@@ -9,6 +9,7 @@ creates directories or touches the datasets.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, replace
+import math
 from pathlib import Path
 import re
 from typing import Any
@@ -25,6 +26,13 @@ CLASS_WEIGHTS_METADATA = (
     PROJECT_ROOT
     / "data/processed/deepshield_work/class_weights/class_weights_metadata.json"
 )
+CLASS_WEIGHTS_CAP5_DIR = (
+    PROJECT_ROOT / "data/processed/deepshield_work/class_weights_cap5"
+)
+CLASS_WEIGHTS_CAP5_NPZ = CLASS_WEIGHTS_CAP5_DIR / "class_weights_cap5.npz"
+CLASS_WEIGHTS_CAP5_METADATA = (
+    CLASS_WEIGHTS_CAP5_DIR / "class_weights_cap5_metadata.json"
+)
 OUTPUT_ROOT = (
     PROJECT_ROOT / "data/processed/deepshield_work/model_outputs/lightgbm"
 )
@@ -35,7 +43,8 @@ EXPECTED_NUM_CLASSES = 15
 EXPECTED_TRAIN_ROWS = 1_976_604
 EXPECTED_VAL_ROWS = 423_560
 
-_EXPERIMENT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+_EXPERIMENT_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+_EXPERIMENT_NAME_MAX_LENGTH = 128
 
 __all__ = [
     "PROJECT_ROOT",
@@ -45,6 +54,9 @@ __all__ = [
     "PREPROCESSING_METADATA",
     "CLASS_WEIGHTS_NPZ",
     "CLASS_WEIGHTS_METADATA",
+    "CLASS_WEIGHTS_CAP5_DIR",
+    "CLASS_WEIGHTS_CAP5_NPZ",
+    "CLASS_WEIGHTS_CAP5_METADATA",
     "OUTPUT_ROOT",
     "REPORTS_ROOT",
     "EXPECTED_NUM_FEATURES",
@@ -54,6 +66,7 @@ __all__ = [
     "LightGBMConfig",
     "unweighted_config",
     "weighted_config",
+    "weighted_cap5_config",
     "config_to_dict",
 ]
 
@@ -89,18 +102,29 @@ class LightGBMConfig:
     early_stopping_patience_rounds: int = 100
     early_stopping_min_delta: float = 0.001
 
-    # Experiment switch: False = Experiment 1, True = Experiment 2
+    # Experiment switch: False = Experiment 1 (unweighted),
+    # True = Experiment 2 (cap-20 weights) or Experiment 3 (cap-5 weights,
+    # via weighted_cap5_config). The weight file paths and raw cap below
+    # select which verified weight artifact is loaded; they are ignored
+    # when use_class_weights is False.
     use_class_weights: bool = False
+    class_weights_npz: Path = field(default=CLASS_WEIGHTS_NPZ)
+    class_weights_metadata_path: Path = field(default=CLASS_WEIGHTS_METADATA)
+    class_weight_raw_cap: float = 20.0
 
     # Output locations (created only when training actually runs)
     output_root: Path = field(default=OUTPUT_ROOT)
     reports_root: Path = field(default=REPORTS_ROOT)
 
     def __post_init__(self) -> None:
-        if not _EXPERIMENT_NAME_RE.match(self.experiment_name):
+        if (
+            len(self.experiment_name) > _EXPERIMENT_NAME_MAX_LENGTH
+            or not _EXPERIMENT_NAME_RE.fullmatch(self.experiment_name)
+        ):
             raise ValueError(
                 "experiment_name must be a safe single directory name "
-                f"(letters/digits/._-), got {self.experiment_name!r}."
+                f"(letters/digits/._-, max {_EXPERIMENT_NAME_MAX_LENGTH} chars), "
+                f"got {self.experiment_name!r}."
             )
         if self.objective != "multiclass":
             raise ValueError(f"objective must be 'multiclass', got {self.objective!r}.")
@@ -146,6 +170,10 @@ class LightGBMConfig:
             )
         if self.early_stopping_min_delta < 0:
             raise ValueError("early_stopping_min_delta must be >= 0.")
+        if not math.isfinite(self.class_weight_raw_cap) or self.class_weight_raw_cap <= 0:
+            raise ValueError(
+                f"class_weight_raw_cap must be finite and > 0, got {self.class_weight_raw_cap!r}."
+            )
 
     @property
     def patience_blocks(self) -> int:
@@ -193,6 +221,22 @@ def unweighted_config(**overrides: Any) -> LightGBMConfig:
 def weighted_config(**overrides: Any) -> LightGBMConfig:
     """Experiment 2: capped square-root inverse-frequency class weights."""
     base = LightGBMConfig(experiment_name="lightgbm_weighted", use_class_weights=True)
+    return replace(base, **overrides) if overrides else base
+
+
+def weighted_cap5_config(**overrides: Any) -> LightGBMConfig:
+    """Experiment 3: capped square-root inverse-frequency weights, raw cap 5.
+
+    Identical to ``weighted_config`` (Experiment 2) except for the
+    experiment name, the cap-5 weight artifact paths, and the raw cap.
+    """
+    base = LightGBMConfig(
+        experiment_name="lightgbm_weighted_cap5_run1",
+        use_class_weights=True,
+        class_weights_npz=CLASS_WEIGHTS_CAP5_NPZ,
+        class_weights_metadata_path=CLASS_WEIGHTS_CAP5_METADATA,
+        class_weight_raw_cap=5.0,
+    )
     return replace(base, **overrides) if overrides else base
 
 
