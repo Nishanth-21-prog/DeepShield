@@ -10,6 +10,7 @@ from src.models.lightgbm.config import (
     config_to_dict,
     unweighted_config,
     weighted_config,
+    weighted_cap5_config,
 )
 
 __all__ = [
@@ -17,4 +18,5 @@ __all__ = [
     "config_to_dict",
     "unweighted_config",
     "weighted_config",
+    "weighted_cap5_config",
 ]
