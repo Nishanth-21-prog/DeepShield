@@ -1,0 +1,193 @@
+{
+  "accuracy": 0.9990343752951176,
+  "macro_precision": 0.8870865882763002,
+  "macro_recall": 0.8723648172155334,
+  "macro_f1": 0.8741060665193866,
+  "weighted_precision": 0.9991121238346409,
+  "weighted_recall": 0.9990343752951176,
+  "weighted_f1": 0.9990515394291345,
+  "log_loss": 0.003274943821423065,
+  "num_samples": 423560,
+  "num_classes": 15,
+  "class_names": [
+    "BENIGN",
+    "Bot",
+    "DDoS",
+    "DoS GoldenEye",
+    "DoS Hulk",
+    "DoS Slowhttptest",
+    "DoS slowloris",
+    "FTP-Patator",
+    "Heartbleed",
+    "Infiltration",
+    "PortScan",
+    "SSH-Patator",
+    "Web Attack - Brute Force",
+    "Web Attack - Sql Injection",
+    "Web Attack - XSS"
+  ],
+  "per_class_metrics": [
+    {
+      "class_index": 0,
+      "class_name": "BENIGN",
+      "precision": 0.9999354134128727,
+      "recall": 0.9992724157557195,
+      "f1_score": 0.9996038046492791,
+      "support": 340854
+    },
+    {
+      "class_index": 1,
+      "class_name": "Bot",
+      "precision": 0.6863207547169812,
+      "recall": 0.9864406779661017,
+      "f1_score": 0.8094575799721836,
+      "support": 295
+    },
+    {
+      "class_index": 2,
+      "class_name": "DDoS",
+      "precision": 0.999687597625742,
+      "recall": 0.9998437744102484,
+      "f1_score": 0.9997656799187691,
+      "support": 19203
+    },
+    {
+      "class_index": 3,
+      "class_name": "DoS GoldenEye",
+      "precision": 0.995475113122172,
+      "recall": 0.9974093264248705,
+      "f1_score": 0.99644128113879,
+      "support": 1544
+    },
+    {
+      "class_index": 4,
+      "class_name": "DoS Hulk",
+      "precision": 0.9989676734308636,
+      "recall": 0.9997638515807185,
+      "f1_score": 0.9993656039303049,
+      "support": 33877
+    },
+    {
+      "class_index": 5,
+      "class_name": "DoS Slowhttptest",
+      "precision": 0.984375,
+      "recall": 0.9927272727272727,
+      "f1_score": 0.9885334942667471,
+      "support": 825
+    },
+    {
+      "class_index": 6,
+      "class_name": "DoS slowloris",
+      "precision": 0.9919354838709677,
+      "recall": 0.9907940161104718,
+      "f1_score": 0.9913644214162349,
+      "support": 869
+    },
+    {
+      "class_index": 7,
+      "class_name": "FTP-Patator",
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1_score": 1.0,
+      "support": 1191
+    },
+    {
+      "class_index": 8,
+      "class_name": "Heartbleed",
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1_score": 1.0,
+      "support": 2
+    },
+    {
+      "class_index": 9,
+      "class_name": "Infiltration",
+      "precision": 1.0,
+      "recall": 0.6666666666666666,
+      "f1_score": 0.8,
+      "support": 6
+    },
+    {
+      "class_index": 10,
+      "class_name": "PortScan",
+      "precision": 0.9968418393127843,
+      "recall": 0.9996199645300228,
+      "f1_score": 0.9982289690069576,
+      "support": 23682
+    },
+    {
+      "class_index": 11,
+      "class_name": "SSH-Patator",
+      "precision": 1.0,
+      "recall": 0.9966101694915255,
+      "f1_score": 0.99830220713073,
+      "support": 885
+    },
+    {
+      "class_index": 12,
+      "class_name": "Web Attack - Brute Force",
+      "precision": 0.7317073170731707,
+      "recall": 0.7964601769911505,
+      "f1_score": 0.7627118644067796,
+      "support": 226
+    },
+    {
+      "class_index": 13,
+      "class_name": "Web Attack - Sql Injection",
+      "precision": 0.5,
+      "recall": 0.3333333333333333,
+      "f1_score": 0.4,
+      "support": 3
+    },
+    {
+      "class_index": 14,
+      "class_name": "Web Attack - XSS",
+      "precision": 0.42105263157894735,
+      "recall": 0.32653061224489793,
+      "f1_score": 0.367816091954023,
+      "support": 98
+    }
+  ],
+  "confusion_matrix_shape": [
+    15,
+    15
+  ],
+  "confusion_matrix_total": 423560,
+  "experiment": "lightgbm_weighted_run1",
+  "algorithm": "LightGBM (native API, block-wise macro-F1 early stopping)",
+  "best_round": 175,
+  "rounds_completed": 275,
+  "stopped_early": true,
+  "training_time_seconds": 1676.0764678209998,
+  "training_rows": 1976604,
+  "validation_rows": 423560,
+  "feature_count": 65,
+  "test_data_used": false,
+  "class_weighted": true,
+  "parameters": {
+    "objective": "multiclass",
+    "num_class": 15,
+    "metric": "multi_logloss",
+    "boosting_type": "gbdt",
+    "learning_rate": 0.05,
+    "num_leaves": 31,
+    "max_depth": -1,
+    "max_bin": 127,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 1,
+    "lambda_l1": 0.0,
+    "lambda_l2": 1.0,
+    "min_data_in_leaf": 100,
+    "num_threads": 4,
+    "seed": 42,
+    "data_random_seed": 42,
+    "feature_fraction_seed": 42,
+    "bagging_seed": 42,
+    "deterministic": true,
+    "verbose": -1
+  },
+  "lightgbm_version": "4.7.0",
+  "scikit_learn_version": "1.9.1",
+  "verified": true
+}

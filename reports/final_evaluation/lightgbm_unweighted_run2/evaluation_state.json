@@ -1,0 +1,11 @@
+{
+  "experiment": "lightgbm_unweighted_run2",
+  "checkpoint_sha256": "c809362412ae3ced2c762ccb4d7dd021bf759f86d3c27684f1e41f84b914f140",
+  "config_sha256": "9a1c6ddfedc0340aae80ea6f682b8c6f134a65f76e176d8834c1fdfc6ba15d99",
+  "dataset_split": "test",
+  "evaluation_version": "1.0.0",
+  "started_at": "2026-12-12T13:28:03.906101+00:00",
+  "state": "COMPLETED",
+  "directory_fsync_confirmed": true,
+  "completed_at": "2026-12-12T13:28:29.168937+00:00"
+}

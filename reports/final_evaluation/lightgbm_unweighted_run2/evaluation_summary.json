@@ -1,0 +1,20 @@
+{
+  "experiment": "lightgbm_unweighted_run2",
+  "evaluation_state": "REPORTS_VERIFIED_PENDING_COMPLETION",
+  "dataset_split": "test",
+  "held_out_test_split": true,
+  "test_data_used": true,
+  "started_at": "2026-12-12T13:28:03.906101+00:00",
+  "completed_at": "2026-12-12T13:28:29.127408+00:00",
+  "checkpoint_path": "/home/darling/Projects/DeepShield/data/processed/deepshield_work/model_outputs/lightgbm/lightgbm_unweighted_run2/checkpoints/best_model.txt",
+  "checkpoint_sha256": "c809362412ae3ced2c762ccb4d7dd021bf759f86d3c27684f1e41f84b914f140",
+  "evaluation_version": "1.0.0",
+  "report_filenames": [
+    "final_metrics.json",
+    "confusion_matrix.csv",
+    "normalized_confusion_matrix.csv",
+    "per_class_metrics.csv",
+    "evaluation_summary.json"
+  ],
+  "total_rows_evaluated": 423559
+}
