@@ -1,13 +1,16 @@
 # DeepShield — LightGBM Model Selection Record
 
 **Status:** Experiment 1 is the validation-selected LightGBM model candidate
-and is **frozen**. Experiments 2 and 3 are retained as historical comparison
+and is **frozen**. Its final untouched-test evaluation is **COMPLETED**
+(once; see §F). Experiments 2 and 3 are retained as historical comparison
 experiments.
 
-This record was prepared from the saved validation artifacts only. The test
-dataset was not accessed for model selection, and **the selected model has
-NOT yet undergone final untouched-test evaluation**. Any final test
-evaluation requires a separate explicit approval (see §D).
+This record was prepared from the saved validation artifacts only. Model
+selection was based on validation data alone: the test dataset was not
+accessed for model selection. Subsequently, the selected model underwent
+its final one-time untouched-test evaluation on 2026-12-20 under separate
+explicit approval. Evaluation state: **COMPLETED** — 423,559 test rows
+evaluated, 338 errors (see §F).
 
 Related documentation: `docs/LIGHTGBM_MODEL.md` (pipeline, configuration and
 experiment-running instructions).
@@ -21,8 +24,10 @@ experiment-running instructions).
 - **Historical comparison only:** Experiment 3,
   `lightgbm_weighted_cap5_run1` (cap-5 weights, best round 150).
 
-A validation-selected candidate is not a test-evaluated model. No claim of
-final test performance is made in this record.
+At the time of selection, a validation-selected candidate was not a
+test-evaluated model, so no claim of final test performance was made in
+§§A–C of this record. The one-time final test evaluation was completed
+subsequently (see §F).
 
 ## B. Experiment comparison (validation only)
 
@@ -97,9 +102,11 @@ reconsideration, recorded as a new decision before any test evaluation.
 5. Do not perform further class-weight experiments or tuning as part of
    this selection.
 6. Preserve the existing untouched test set.
-7. Final test evaluation of the frozen candidate requires separate explicit
-   approval, must be performed once on the frozen checkpoint/config, and
-   must not be used to revisit checkpoint or configuration selection.
+7. Final test evaluation of the frozen candidate required separate explicit
+   approval, was to be performed once on the frozen checkpoint/config, and
+   must not be used to revisit checkpoint or configuration selection. This
+   requirement was satisfied on 2026-12-20; evaluation state is
+   **COMPLETED** (see §F).
 
 ## E. Artifact references and hashes
 

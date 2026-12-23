@@ -17,3 +17,6 @@ models/*.pt
 
 # Generated final-evaluation state lock (runtime artifact, not a report)
 /reports/final_evaluation/*/.evaluation_state.lock
+
+# Local editor configuration (not committed)
+.vscode/
