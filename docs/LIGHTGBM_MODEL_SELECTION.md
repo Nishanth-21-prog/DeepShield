@@ -8,9 +8,9 @@ experiments.
 This record was prepared from the saved validation artifacts only. Model
 selection was based on validation data alone: the test dataset was not
 accessed for model selection. Subsequently, the selected model underwent
-its final one-time untouched-test evaluation on 2026-12-20 under separate
-explicit approval. Evaluation state: **COMPLETED** — 423,559 test rows
-evaluated, 338 errors (see §F).
+its final one-time untouched-test evaluation, executed on 2026-12-12 under
+separate explicit approval. Evaluation state: **COMPLETED** — 423,559 test
+rows evaluated, 338 errors (addendum recorded 2026-12-20; see §F).
 
 Related documentation: `docs/LIGHTGBM_MODEL.md` (pipeline, configuration and
 experiment-running instructions).
@@ -105,8 +105,8 @@ reconsideration, recorded as a new decision before any test evaluation.
 7. Final test evaluation of the frozen candidate required separate explicit
    approval, was to be performed once on the frozen checkpoint/config, and
    must not be used to revisit checkpoint or configuration selection. This
-   requirement was satisfied on 2026-12-20; evaluation state is
-   **COMPLETED** (see §F).
+   requirement was satisfied by the evaluation executed on 2026-12-12
+   (addendum recorded 2026-12-20); evaluation state is **COMPLETED** (see §F).
 
 ## E. Artifact references and hashes
 
@@ -143,12 +143,13 @@ record carries its own hashes. The interrupted initial run directory
 `model_outputs/lightgbm/lightgbm_unweighted/` is a separate preserved stub,
 not one of the three completed experiments above.
 
-## F. Addendum (2026-12-20): final test evaluation completed
+## F. Addendum (recorded 2026-12-20): final test evaluation completed
 
 Subsequent to the validation-based selection recorded above, the
 frozen selected candidate (`lightgbm_unweighted_run2`) underwent its
-one-time final untouched-test evaluation under separate explicit
-approval (guarded evaluator:
+one-time final untouched-test evaluation — executed on 2026-12-12, as
+recorded in the evaluation artifacts — under separate explicit approval
+(guarded evaluator:
 `src/evaluation/final_lightgbm_test_evaluation.py`). Evaluation
 state is **COMPLETED** (`reports/final_evaluation/lightgbm_unweighted_run2/evaluation_state.json`,
 the authoritative completion record): **423,559 test rows evaluated,
