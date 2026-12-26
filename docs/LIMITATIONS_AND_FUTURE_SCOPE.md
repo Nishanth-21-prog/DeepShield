@@ -236,10 +236,16 @@ The MATRIX visualizer (`src/visualizer/`) is an integrity-verified
   `data/processed/`; a fresh clone has the code and committed reports
   but cannot rerun training, final evaluation, or the visualizer, and
   no download script exists.
-- **Delta-only dependencies:** the three requirements files pin only
-  incremental packages into a pre-provisioned `.venv` (Python 3.14.10);
-  there is no complete manifest or lockfile, and the PyTorch `+cpu`
-  wheel source is undocumented (dependency audit, unresolved).
+- **Dependency lock (adopted; pipeline provisioning still open):**
+  `requirements.lock.txt` (32 exact PyPI pins) plus the separate
+  CPU-index install in `requirements/torch-cpu.txt` reproduce the
+  33-package runtime/dev closure on CPython 3.14.10 / Linux x86_64,
+  proven in a clean environment in Phase 3B (2026-12-26; 249 synthetic
+  tests passed). The PyTorch `+cpu` source is now documented there.
+  Still outstanding: notebook dependencies are not covered by this
+  lock, `pip` itself is unpinned, and dataset/checkpoint provisioning
+  remains undocumented (above) — environment reproducibility does not
+  imply pipeline reproducibility.
 - **No CI or packaging:** the seven synthetic suites exist but nothing
   runs them automatically; there is no package metadata or release
   process.
@@ -275,7 +281,7 @@ none should be read as present functionality.
 |---|---|---|
 | Real-time capture and feature parity | Moves evaluation from stored CSVs to actual traffic; prerequisite for any operational claim | Validate live extractor output against the 65-feature contract first; new protocol, not reuse of the consumed test evaluation |
 | Inference API and web interface | Makes the frozen model usable by other systems/operators with access control and audit trails | `backend/`/`frontend/` are empty; API contracts, auth, and rate limiting must be designed |
-| Model registry, packaging, lockfile and CI | Reproducible, versioned, integrity-checked releases; automatic regression testing of safeguards | Replace delta-only manifests with a complete lockfile; document the torch `+cpu` source |
+| Model registry, packaging and CI | Reproducible, versioned, integrity-checked releases; automatic regression testing of safeguards | Dependency lockfile and documented torch `+cpu` source completed (Phase 3B/4, 2026-12-26); `pyproject.toml` packaging and CI remain future work |
 | Probability calibration | Turns predicted-class probabilities into decision-grade confidences for thresholds and triage | Fit/validate calibration on validation data only — never on the final test split |
 | SHAP/explainability and false-positive investigation | Explains XSS/WebBF confusion and Bot misses; enables analyst triage instead of aggregate counts | Add per-flow attribution tooling; aggregate visualizer views are insufficient |
 | Drift monitoring and alerting | Detects distribution shift and silent performance decay in operation | Requires live input streams and labelled feedback loops that do not exist yet |

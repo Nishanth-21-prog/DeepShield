@@ -1,0 +1,11 @@
+# DeepShield MATRIX visualizer dependencies — mandatory for src/visualizer/.
+# Purpose: textual/rich terminal UI (app, screens, matrix rain).
+# Python: verified on CPython 3.14.10 (Linux x86_64).
+# Order: install AFTER requirements/lightgbm.txt (visualizer imports
+#        lightgbm lazily and numpy directly).
+# NOTE: markdown-it-py/mdit-py-plugins/linkify-it-py/mdurl are pinned
+#       TRANSITIVES of textual/rich (see legacy requirements-visualizer.txt);
+#       they are intentionally not listed here and belong in the lockfile.
+-r lightgbm.txt
+textual==8.2.8
+rich==15.0.0

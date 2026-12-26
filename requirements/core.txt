@@ -1,0 +1,9 @@
+# DeepShield core runtime dependencies — mandatory for every component.
+# Purpose: preprocessing and analysis (src/preprocessing/, src/analysis/),
+#          and as the base layer for all other requirement files.
+# Python: verified on CPython 3.14.10 (Linux x86_64); numpy/pandas floor is >=3.12.
+# Order: install FIRST (step 2, after requirements/torch-cpu.txt if used).
+# Exact pins match the reference .venv at commit 979aa37; the full
+# transitive closure is frozen in the adopted root requirements.lock.txt.
+numpy==2.5.5
+pandas==3.1.1

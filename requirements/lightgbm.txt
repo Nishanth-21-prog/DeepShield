@@ -1,0 +1,9 @@
+# DeepShield LightGBM dependencies — mandatory for the selected-model
+# training pipeline, the guarded final evaluator, visualizer inference.
+# Purpose: src/models/lightgbm/ and lightgbm imports in evaluation/visualizer.
+# Python: verified on CPython 3.14.10 (Linux x86_64).
+# Order: install AFTER requirements/ml.txt (which includes core.txt).
+#        LightGBM's pandas/sklearn support is provided by the ml/core
+#        layers as separate direct pins, not via lightgbm extras.
+-r ml.txt
+lightgbm==4.7.0

@@ -128,7 +128,7 @@ pipeline details are in [`docs/LIGHTGBM_MODEL.md`](docs/LIGHTGBM_MODEL.md).
 | ResMLP experiment (evaluated, not selected) | Probability calibration, explainability (e.g. SHAP), monitoring/drift detection |
 | Three LightGBM experiments, validation-based selection, frozen model | External-dataset validation, cost-sensitive decision policy |
 | Guarded one-time final evaluation (`COMPLETED`) | **Sentinel AI integration** (future scope only — no implementation or interface exists in this repository) |
-| MATRIX offline terminal visualizer (validation inference, integrity checks, aggregate intelligence views) | Deployment packaging (no lockfile/`pyproject.toml` yet) |
+| MATRIX offline terminal visualizer (validation inference, integrity checks, aggregate intelligence views) | Deployment packaging (`pyproject.toml` not yet; dependency lock adopted) |
 
 ## Repository structure
 
@@ -154,29 +154,55 @@ contain no implementation.
 
 ## Environment and installation
 
-The project was developed in a pre-provisioned `.venv` (Python 3.14.10,
-CPU-only). **There is no complete dependency manifest and therefore no
-single universal installation command:** the tracked requirements files
-are deliberately delta-only and assume the existing environment already
-provides the shared packages (NumPy, pandas, scikit-learn, SciPy, PyTorch
-`2.15.0+cpu`, etc.).
-
-Into that existing `.venv` only:
+Target environment: **CPython 3.14.10 on Linux x86_64** (see
+`.python-version`). The software environment is reproducible from a
+fresh clone via a **split lock** (adopted Phase 4, proven in a clean
+environment in Phase 3B on 2026-12-26: all 33 runtime/dev package
+versions reproduced exactly, `pip check` clean, 249 synthetic tests
+passed, MATRIX smoke checks passed):
 
 ```bash
-# LightGBM (delta-only; --no-deps so nothing else changes)
-.venv/bin/pip install --no-deps -r requirements-lightgbm.txt
+/usr/bin/python3.14 -m venv .venv
 
-# MATRIX visualizer (delta-only: textual, rich, and Markdown transitives)
-.venv/bin/pip install -r requirements-visualizer.txt
+# Step 1: Install CPU-only PyTorch independently (CPU index only, alone).
+.venv/bin/pip install -r requirements/torch-cpu.txt
 
-# Development/test tooling (dev-only: pytest)
-.venv/bin/python -m pip install -r requirements-dev.txt
+# Step 2: Install the locked runtime/development dependencies from PyPI.
+.venv/bin/pip install --index-url https://pypi.org/simple -r requirements.lock.txt
+
+# Step 3: Verify dependency integrity.
+.venv/bin/pip check
 ```
 
-See [`reports/maintenance/dependency_audit.md`](reports/maintenance/dependency_audit.md)
-for the audited versions, compatibility notes, and upgrade risks
-(including why PyTorch must not be upgraded from the default PyPI index).
+- Step 1 must come first and alone: `requirements/torch-cpu.txt` pins
+  `torch==2.15.0+cpu` from the PyTorch CPU index and must never be
+  resolved from generic PyPI (which would select a CUDA build with
+  nvidia-*/triton packages).
+- `requirements.lock.txt` contains 32 exact runtime/development pins
+  (including pytest) and intentionally excludes PyTorch. Together with
+  step 1 it reproduces the 33-package runtime/dev closure of the
+  reference environment. Installing the lock from PyPI (step 2) also
+  restores reference transitive versions such as `MarkupSafe==3.0.4`.
+- `pip` itself is not pinned by the lock.
+- `requirements/notebook.txt` (matplotlib/seaborn/ipykernel) is
+  optional exploration tooling and is **not** covered by this lock.
+- If you already have the project `.venv`, verify it (`pip check`, and
+  compare `pip freeze` against the lock + `torch==2.15.0+cpu`) rather
+  than reinstalling unnecessarily.
+
+> **Environment reproducibility ≠ pipeline reproducibility.** The lock
+> reproduces the software dependency environment only. It does not
+> make the dataset/model pipeline reproducible from a clone: datasets
+> and the frozen checkpoint remain Git-ignored with no download or
+> provisioning script (see *Data and model artifact availability*
+> below), and the final evaluation remains frozen and `COMPLETED`.
+
+The legacy delta-only manifests (`requirements-lightgbm.txt`,
+`requirements-visualizer.txt`, `requirements-dev.txt`) are preserved
+unchanged for the existing `.venv`. See
+[`reports/maintenance/dependency_audit.md`](reports/maintenance/dependency_audit.md)
+(historical snapshot, dated 2026-12-19) for audited versions and
+upgrade risks.
 
 ## Running the MATRIX Visualizer
 
@@ -239,8 +265,10 @@ Current limitations (see `docs/METHODOLOGY.md` §12 for details):
 - Offline CSV evaluation only — no live capture, feature-extraction parity
   check, calibration, explainability, or false-positive triage workflow.
 - The ResMLP PortScan failure is diagnosed but unexplained and unfixed.
-- Reproducibility is bounded by Git-ignored data/artifacts and delta-only
-  dependency manifests.
+- Software-environment reproducibility is locked and clean-environment
+  proven (above), but dataset/model pipeline reproducibility remains
+  bounded by Git-ignored data/artifacts and undocumented provisioning
+  steps.
 
 Future scope (not implemented): cost-sensitive decision policies,
 calibration, explainability and false-positive investigation tooling,
@@ -263,7 +291,7 @@ real-time detection, and Sentinel AI integration.
 | [`reports/splits/split_report.md`](reports/splits/split_report.md) | Leakage-safe split report |
 | [`reports/final_dataset_audit.md`](reports/final_dataset_audit.md) | Final dataset quality audit |
 | [`reports/dataset_research.md`](reports/dataset_research.md), [`reports/class_imbalance_strategy.md`](reports/class_imbalance_strategy.md) | Early exploration and imbalance strategy (historical) |
-| [`reports/maintenance/dependency_audit.md`](reports/maintenance/dependency_audit.md) | Dependency audit and environment notes (dated 2026-12-19) |
+| [`reports/maintenance/dependency_audit.md`](reports/maintenance/dependency_audit.md) | Dependency audit and environment notes (dated 2026-12-19; historical snapshot; superseded on lockfile/pytest status by `requirements.lock.txt` and Phase 4) |
 
 ## Author
 

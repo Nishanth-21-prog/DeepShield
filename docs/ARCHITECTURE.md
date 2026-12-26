@@ -412,8 +412,13 @@ training, final evaluation, or the visualizer without the author's local
 Dependencies are limited to NumPy/pandas/scikit-learn (data and
 metrics), PyTorch (ResMLP/MLP paths), LightGBM (selected model and
 visualizer inference), Textual/Rich (visualizer), and joblib (baseline
-artifacts), installed as delta-only requirements into a pre-provisioned
-`.venv` (see `README.md` §Environment).
+artifacts), installed via a split lock into a fresh `.venv`:
+CPU-only PyTorch first from the PyTorch CPU index
+(`requirements/torch-cpu.txt`), then 32 exact PyPI pins in
+`requirements.lock.txt` (Phase 3B-proven to reproduce the reference
+runtime/dev closure on CPython 3.14.10 / Linux x86_64; see
+`README.md` §Environment). Legacy delta-only manifests are preserved
+for the existing development `.venv`.
 
 ## 12. Architectural limitations
 
@@ -439,8 +444,11 @@ artifacts), installed as delta-only requirements into a pre-provisioned
   database, deployment packaging, or monitoring — by design scope, not
   oversight to be read as present.
 - **Artifact portability limits.** Datasets and the frozen checkpoint
-  are Git-ignored local artifacts; dependency manifests are delta-only,
-  so the environment itself is not fully reproducible from a clone.
+  are Git-ignored local artifacts with no download/provisioning
+  script, so the dataset/model pipeline is not reproducible from a
+  clone. The software environment itself is reproducible via the
+  split lock (`requirements/torch-cpu.txt` + `requirements.lock.txt`,
+  Phase 3B-proven on CPython 3.14.10 / Linux x86_64).
 
 ## 13. Future architecture direction
 
@@ -453,8 +461,9 @@ appear as components in the current-architecture diagrams above:
 - **Inference API and web interface** (the currently empty `backend/`/
   `frontend/` directories) serving the frozen model behind authentication,
   rate limiting, and audit logging.
-- **Model registry and packaging** — immutable artifact storage, a
-  complete lockfile/`pyproject.toml`, CI running the synthetic suites.
+- **Model registry and packaging** — immutable artifact storage,
+  `pyproject.toml` packaging, CI running the synthetic suites. (The
+  dependency lockfile itself was adopted in Phase 4; see §11.)
 - **Calibration and explainability** — calibrated probabilities and
   per-flow feature contributions to support false-positive investigation.
 - **Drift monitoring and alerting** — input/output distribution tracking,

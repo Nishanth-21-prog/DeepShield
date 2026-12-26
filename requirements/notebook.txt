@@ -1,0 +1,12 @@
+# DeepShield notebook/exploration dependencies — OPTIONAL.
+# Purpose: notebooks/01_dataset_exploration.ipynb (matplotlib/seaborn plots,
+#          torch import) executed via the .venv python3 kernel (ipykernel).
+# Python: verified on CPython 3.14.10 (Linux x86_64).
+# Order: install AFTER requirements/core.txt (and torch-cpu.txt for the
+#        notebook's torch cells). The full JupyterLab/server stack present
+#        in the reference .venv is dev-machine tooling, not a project
+#        requirement, and is deliberately excluded here.
+-r core.txt
+matplotlib==3.11.2
+seaborn==0.13.2
+ipykernel==7.4.0

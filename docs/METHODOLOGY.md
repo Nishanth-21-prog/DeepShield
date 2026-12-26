@@ -497,6 +497,15 @@ support sums are checked against the sample count.
   after every block, so an interrupted run retains exactly its finished
   blocks (as the preserved Exp-1 stub shows). The baseline and ResMLP
   scripts do not implement this refusal (§7).
+- **Dependency lock (Phase 4, adopted 2026-12-26):** the split lock
+  (`requirements/torch-cpu.txt` for CPU-only PyTorch, then the 32-pin
+  PyPI lock `requirements.lock.txt`) reproduces the 33-package
+  runtime/dev environment on CPython 3.14.10 / Linux x86_64; proven in
+  a clean environment (Phase 3B: `pip check` clean, 249 synthetic
+  tests passed, MATRIX smoke checks passed). This establishes
+  *software-environment* reproducibility only — dataset provisioning
+  (§3), checkpoint availability, and the manual staged-execution
+  limitations above remain unchanged.
 - **Evaluation state machine:** `STARTED → INTERRUPTED | COMPLETED`
   only, persisted atomically with fsync; `COMPLETED` is terminal.
 - **Synthetic testing safeguards:** seven synthetic test suites in

@@ -248,6 +248,16 @@ pre-existing packages that must already be present in `.venv`
 pandas 3.1.1, scikit-learn 1.9.1, scipy 1.18.1, joblib 1.6.0,
 threadpoolctl 3.8.0, and narwhals 2.29.0 (plus torch 2.15.0+cpu for
 other project code, not used by this package).
+
+For a **fresh** environment, do not use the delta-only install above:
+install CPU-only PyTorch first from `requirements/torch-cpu.txt`,
+then the adopted lock `requirements.lock.txt` from PyPI (see
+`README.md` §Environment). This split-lock procedure was proven in a
+clean CPython 3.14.10 environment in Phase 3B (2026-12-26: 33/33
+runtime/dev versions reproduced, 249 synthetic tests passed). The
+delta-only explanation above is retained as the historical record of
+how the packages were originally added to the existing `.venv`.
+
 `HISTORICAL_PRESERVATION_MANIFEST.csv` (repo root) anchors all historical
 artifacts; the LightGBM work was verified not to alter any listed file.
 

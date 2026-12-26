@@ -1,0 +1,6 @@
+# DeepShield development/test dependencies — OPTIONAL, dev-only.
+# Purpose: test runner for tests/ (unittest-style suites run under pytest).
+#          Not imported by runtime code; never install into a runtime-only venv.
+# Python: verified on CPython 3.14.10 (Linux x86_64).
+# Order: independent of the runtime layers; install only when developing/testing.
+pytest==9.2.0

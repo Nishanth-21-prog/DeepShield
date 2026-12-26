@@ -1,0 +1,13 @@
+# DeepShield PyTorch (CPU-only) — ResMLP and MLP baseline only.
+# CRITICAL: install this file ALONE, as its own pip invocation, BEFORE any
+# other requirements file. The --index-url below restricts resolution to
+# the PyTorch CPU index so the generic PyPI CUDA build can never be
+# selected. Never add torch to a PyPI-resolved file.
+# Purpose: src/models/deepshield/ (ResMLP), src/models/baselines/mlp_baseline.py,
+#          torch path in src/evaluation/final_test_evaluation.py.
+# Python: verified on CPython 3.14.10; wheel tag cp314/manylinux_2_28_x86_64
+#         (dry-run verified 2026-12-26: exact +cpu wheel, no nvidia/triton/CUDA).
+# Order: install FIRST (step 1), separately:
+#   .venv/bin/pip install -r requirements/torch-cpu.txt
+--index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu

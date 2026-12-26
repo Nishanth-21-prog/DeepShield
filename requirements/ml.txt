@@ -1,0 +1,12 @@
+# DeepShield classical-ML dependencies — mandatory for baselines,
+# LightGBM metrics, ResMLP data handling, and evaluation helpers.
+# Purpose: scikit-learn (Random Forest/SGD/metrics) and joblib
+#          (direct dump/load of baseline artifacts in baselines/evaluation).
+# Python: verified on CPython 3.14.10 (Linux x86_64).
+# Order: install AFTER requirements/core.txt. scipy/narwhals/threadpoolctl
+#        are mandatory transitives of scikit-learn/lightgbm and are
+#        intentionally NOT pinned here (see adopted root
+#        requirements.lock.txt for the frozen transitive closure).
+-r core.txt
+scikit-learn==1.9.1
+joblib==1.6.0
