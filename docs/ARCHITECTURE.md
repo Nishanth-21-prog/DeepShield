@@ -422,15 +422,23 @@ for the existing development `.venv`.
 
 ## 12. Architectural limitations
 
-- **No end-to-end orchestrator.** No Makefile, `pyproject.toml`, or
-  pipeline runner exists in tracked files; stages are executed manually
-  in the documented order, and `fit_preprocessing.py` additionally
-  assumes it is launched from the repository root (relative base path).
-- **Undocumented provisioning steps.** No tracked script copies
-  `data/processed/splits/` outputs into `deepshield_work/`, and none
-  creates `deepshield_work/source_conflict_free_dataset.csv` (required
-  by `normalize_attack_labels.py`). These steps are shown as manual in
-  the diagrams rather than invented as automation.
+- **No end-to-end orchestrator.** `run_pipeline.py` orchestrates only
+  the safe provisioning stage; there is no Makefile,
+  `pyproject.toml`, or full-pipeline runner in tracked files, the
+  remaining stages are executed manually in the documented order, and
+  `fit_preprocessing.py` additionally assumes it is launched from the
+  repository root (relative base path).
+- **Provisioning limited to the safe subset.**
+  `provision_working_copies.py` copies the approved train/validation
+  splits and split reports into `deepshield_work/` (dry-run by
+  default; hash-verified staging; no-clobber promotion), orchestrated
+  by `run_pipeline.py`. Protected artifacts remain excluded and no
+  tracked script creates
+  `deepshield_work/source_conflict_free_dataset.csv` (required by
+  `normalize_attack_labels.py`), so the downstream provisioning steps
+  remain manual/blocked as shown in the diagrams. See
+  `docs/METHODOLOGY.md` §5 for the workflow, its safety assumptions,
+  manual recovery after interrupted promotion, and limitations.
 - **Contract-by-convention.** The metadata JSON is an enforced
   interface, but module boundaries are otherwise filesystem paths plus
   duplicated constants (feature/class counts, hashes) across loaders,

@@ -163,18 +163,106 @@ then applied unchanged to validation and test
 on validation or test data downstream.
 
 **Staged execution and working copies.** There is no single end-to-end
-runner in the tracked repository (no Makefile, `pyproject.toml`, or
-pipeline entry-point script): stages are run separately, in order —
-cleaning, conflict removal, splitting, then the Priority-2/3 transforms
-and experiments. The split stage (`split_dataset.py`) writes its outputs
-to `data/processed/splits/{train,val,test}.csv`; the later stages
+runner for the full pipeline (no Makefile or `pyproject.toml`): stages
+are run separately, in order — cleaning, conflict removal, splitting,
+then the Priority-2/3 transforms and experiments. The split stage
+(`split_dataset.py`) writes its outputs to
+`data/processed/splits/{train,val,test}.csv`; the later stages
 (`treat_invalid_values.py`, `normalize_attack_labels.py`,
 `fit_preprocessing.py`) instead operate on working copies at
 `data/processed/deepshield_work/{train,val,test}.csv`, producing the
-final `preprocessed/` splits. No tracked script copies the `splits/`
-outputs into `deepshield_work/` — that provisioning step is not
-represented in the source — so the two locations are distinguished here
-without inventing a mechanism for it.
+final `preprocessed/` splits.
+
+**Safe provisioning (`provision_working_copies.py`).** The tracked
+provisioning utility copies *only* the approved training/validation
+artifacts and split reports —
+`data/processed/splits/{train,val}.csv` to `train.csv`/`val.csv`, and
+`reports/splits/{split_report.md,split_metadata.json,split_class_distribution.csv}`
+under `reports/splits/` — into `data/processed/deepshield_work/`. It is
+dry-run by default (prints the plan and writes nothing); `--execute`
+performs the provisioning; `--verify-only` is a read-only check that
+the sources and the already-provisioned copies still match the
+`HISTORICAL_PRESERVATION_MANIFEST.csv` anchors, intended immediately
+after provisioning and *before* any downstream preprocessing
+transforms the copies. Safety is fail-closed throughout: sources must
+match their manifest size/SHA-256 anchors before anything is copied;
+copies are staged under `.provision_staging` (created with restrictive
+`0700` permissions) and each staged file’s SHA-256 is verified before
+any promotion; promotion itself is by hard-link creation, so an
+existing destination — including a dangling symlink, or one created
+concurrently — is never overwritten. Symlink and directory-structure
+checks cover the source, manifest, work-directory, destination, and
+staging path chains (a relative `--work-dir` is interpreted relative
+to the repository root, any `..` component is refused, and absolute
+paths without `..` remain subject to those checks). There is no CLI
+option to include protected artifacts.
+
+**Orchestrator (`run_pipeline.py`).** The pipeline orchestrator is
+dry-run by default and, in its current version, orchestrates only the
+safe provisioning stage above: `--execute` invokes
+`provision_working_copies` as a subprocess with the working directory
+pinned to the selected root, a per-stage timeout
+(`--timeout-seconds`, default 300s), and stop-on-first-failure
+semantics, after an in-process preflight that reports which checks it
+performed and which are deferred to execution. Every other registered
+stage — upstream stages that read the full corpus, the split stage,
+the in-place transforms, and the dependency-blocked
+`calculate_class_weights` — is statically classified
+protected/blocked, is never probed or executed by the orchestrator,
+and cannot be selected with `--only` (only the safe provisioning
+stage can). A passing dry-run is not a guarantee that execution will
+succeed, because the deferred checks run only at execution time.
+
+**Operating assumption.** These tools are designed for a **trusted
+local operator** and for accidental filesystem failures — explicitly
+*not* against a hostile concurrent process. The accepted assumption
+(Phase 5.4C) is that **no other process writes to the source tree, the
+manifest, or the work directory while provisioning runs**; path
+validation is pathname-based and does not claim descriptor-based
+(`dir_fd`/`O_NOFOLLOW`) race-proof protection against concurrent
+modification. The protected-artifact boundary (below) is likewise a
+procedural safeguard for the operator, not an operating-system
+permission boundary.
+
+**Interrupted promotion and manual recovery.** Multi-file promotion
+is *not* an atomic transaction, and the utility does not automatically
+resume or roll back: it has no durable journal and performs no
+`fsync`-based durability protocol. If execution is interrupted or
+fails midway, some destinations may already be promoted — each one a
+complete hard link to a hash-verified staged copy, never a partial
+file — while the remaining staged copies stay preserved in the staging
+directory, and a rerun refuses to proceed while staging or any
+destination exists. Recovery is manual:
+
+1. Inspect the preserved staging directory and inventory which
+   destinations were actually created.
+2. Run `--verify-only` to verify the promoted copies against the
+   manifest anchors (before any downstream transform).
+3. Manually remove the staging directory created by the interrupted
+   run when it is no longer needed.
+4. Before restarting a complete provisioning run, manually reconcile
+   any already-promoted destinations from that run; execution will
+   refuse to overwrite existing destinations.
+
+Do not delete or modify pre-existing historical contents of
+`data/processed/deepshield_work/` under the guise of recovery: that
+directory predates this utility and must remain protected. Remove
+only staging/destinations established above to belong to the
+interrupted run, and only once they are independently established to
+be safe to remove.
+
+**Reproducibility limitation.** This workflow deliberately excludes
+the protected artifacts — the final test split
+(`data/processed/splits/test.csv`), the row-level split assignments
+(`data/processed/splits/split_assignments.npz`), and the complete
+conflict-free dataset
+(`data/processed/conflict_free_dataset.csv`) — and they are never
+opened, hashed, copied, or parsed by either tool. Downstream
+preprocessing stages that, as written, require those artifacts remain
+blocked in the orchestrator. The safe provisioning workflow therefore
+provisions only train/validation working copies and split reports: it
+is **not full end-to-end preprocessing reproducibility**, and no such
+claim should be made for it.
 
 **Invalid negative-value handling** (`treat_invalid_values.py`, applied to
 the working split copies). Negative values were investigated in depth

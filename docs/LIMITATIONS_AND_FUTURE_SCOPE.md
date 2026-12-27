@@ -222,30 +222,41 @@ The MATRIX visualizer (`src/visualizer/`) is an integrity-verified
 
 ## 11. Reproducibility and engineering limitations
 
-- **No end-to-end orchestrator:** no Makefile, `pyproject.toml`, or
-  pipeline runner is tracked; stages are executed manually in the
-  documented order, and `fit_preprocessing.py` assumes launch from the
-  repository root (relative base path).
-- **Undocumented provisioning:** no tracked script copies
-  `data/processed/splits/` outputs into `deepshield_work/`, and none
-  creates `deepshield_work/source_conflict_free_dataset.csv` (required
-  by `normalize_attack_labels.py`). The architecture diagrams show
-  these as manual steps.
+- **No end-to-end orchestrator:** `run_pipeline.py` orchestrates only
+  the safe provisioning stage (below); there is no Makefile,
+  `pyproject.toml`, or full-pipeline runner, stages beyond
+  provisioning are executed manually in the documented order, and
+  `fit_preprocessing.py` assumes launch from the repository root
+  (relative base path).
+- **Provisioning limited to the safe subset:**
+  `provision_working_copies.py` copies the approved train/validation
+  splits and the three split-report files into
+  `data/processed/deepshield_work/`, orchestrated dry-run-first by
+  `run_pipeline.py`. It deliberately excludes the protected artifacts
+  (test split, row-level split assignments, complete conflict-free
+  dataset) and does not create
+  `deepshield_work/source_conflict_free_dataset.csv` (required by
+  `normalize_attack_labels.py`); downstream stages requiring those
+  inputs remain blocked/manual. See `docs/METHODOLOGY.md` §5
+  ("Staged execution and working copies") for the workflow, its
+  safety assumptions and manual recovery procedure, and its
+  limitations — this is not full end-to-end preprocessing
+  reproducibility.
 - **Git-ignored artifacts:** datasets, preprocessed splits, class
   weights, and all LightGBM/ResMLP experiment outputs live in ignored
   `data/processed/`; a fresh clone has the code and committed reports
   but cannot rerun training, final evaluation, or the visualizer, and
   no download script exists.
-- **Dependency lock (adopted; pipeline provisioning still open):**
+- **Dependency lock (adopted; full pipeline provisioning still open):**
   `requirements.lock.txt` (32 exact PyPI pins) plus the separate
   CPU-index install in `requirements/torch-cpu.txt` reproduce the
   33-package runtime/dev closure on CPython 3.14.10 / Linux x86_64,
   proven in a clean environment in Phase 3B (2026-12-26; 249 synthetic
   tests passed). The PyTorch `+cpu` source is now documented there.
   Still outstanding: notebook dependencies are not covered by this
-  lock, `pip` itself is unpinned, and dataset/checkpoint provisioning
-  remains undocumented (above) — environment reproducibility does not
-  imply pipeline reproducibility.
+  lock, `pip` itself is unpinned, and provisioning for the downstream
+  protected preprocessing stages remains open (above) — environment
+  reproducibility does not imply pipeline reproducibility.
 - **No CI or packaging:** the seven synthetic suites exist but nothing
   runs them automatically; there is no package metadata or release
   process.
