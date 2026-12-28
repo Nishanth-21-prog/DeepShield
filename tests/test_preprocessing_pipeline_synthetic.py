@@ -19,6 +19,11 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+# Bare `pytest` does not put the repo root on sys.path (no
+# pytest.ini/conftest bootstrap); ensure `src` is importable regardless
+# of how pytest is invoked. All fixtures still pass --root explicitly.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from src.preprocessing import run_pipeline as pipe
 
 
@@ -505,6 +510,8 @@ class RunPipelineTests(unittest.TestCase):
         self.assertFalse(self.work.exists())
 
     def test_dry_run_unreadable_approved_source_refused(self):
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("chmod unreadability is not enforceable as root")
         source = self.root / "data/processed/splits/val.csv"
         os.chmod(source, 0)
         runner = RecordingRunner()
@@ -777,6 +784,234 @@ class RunPipelineTests(unittest.TestCase):
             self._main(["--execute", "--timeout-seconds", "abc"], runner)
         self.assertEqual(ctx.exception.code, 2)
         self.assertEqual(runner.calls, [])
+
+    # --- Phase 5.5 completion: CLI, stage names, dangling links, hashes ---
+
+    def test_invalid_cli_combinations_refused(self):
+        combos = [
+            ["--dry-run", "--execute"],
+            ["--bogus-option"],
+            ["--execute", "--only"],
+            ["--execute", "--timeout-seconds"],
+        ]
+        for extra in combos:
+            with self.subTest(extra=extra):
+                runner = RecordingRunner()
+                err = io.StringIO()
+                with redirect_stderr(err), self.assertRaises(
+                    SystemExit
+                ) as ctx:
+                    self._main(extra, runner)
+                self.assertEqual(ctx.exception.code, 2)
+                self.assertEqual(runner.calls, [])
+                self.assertFalse(self.work.exists())
+
+    def test_only_rejects_every_non_safe_stage_in_both_modes(self):
+        for stage in pipe.STAGES:
+            if stage.classification == pipe.SAFE:
+                continue
+            for args in ([], ["--execute"]):
+                with self.subTest(stage=stage.name, args=tuple(args)):
+                    runner = RecordingRunner()
+                    code, out = self._main(
+                        [*args, "--only", stage.name], runner
+                    )
+                    self.assertEqual(code, 2)
+                    self.assertEqual(runner.calls, [])
+                    self.assertIn("REFUSED", out)
+
+    def test_only_stage_name_validation(self):
+        for name in (
+            "Provision_Working_Copies",
+            " provision_working_copies",
+            "provision_working_copies ",
+            "",
+            "provision-working-copies",
+        ):
+            with self.subTest(name=name):
+                runner = RecordingRunner()
+                code, out = self._main(
+                    ["--execute", "--only", name], runner
+                )
+                self.assertEqual(code, 2)
+                self.assertEqual(runner.calls, [])
+                self.assertIn("REFUSED", out)
+        runner = RecordingRunner()
+        code, out = self._main(
+            ["--execute", "--only", "bogus\nFAKE-PIPELINE-PASSED"],
+            runner,
+        )
+        self.assertEqual(code, 2)
+        self.assertEqual(runner.calls, [])
+        self.assertIn("bogus\\nFAKE-PIPELINE-PASSED", out)
+        self.assertNotIn("\nFAKE-PIPELINE-PASSED", out)
+
+    def test_relative_traversal_work_dir_variants_refused(self):
+        for value in (
+            "../escape_work_xyz",
+            "a/../../escape_work_xyz",
+            "..",
+            "rel/..",
+        ):
+            with self.subTest(value=value):
+                runner = RecordingRunner()
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    code = pipe.main(
+                        ["--root", str(self.root), "--work-dir", value,
+                         "--execute"],
+                        runner=runner,
+                    )
+                self.assertEqual(code, 2)
+                self.assertEqual(runner.calls, [])
+                self.assertIn("traversal refused", out.getvalue())
+                self.assertFalse(
+                    (self.root.parent / "escape_work_xyz").exists()
+                )
+                self.assertFalse((self.root / "escape_work_xyz").exists())
+
+    def test_dangling_symlink_destination_refused(self):
+        self.work.mkdir(parents=True)
+        target = self.work / "no_such_target"
+        os.symlink(target, self.work / "train.csv")
+        runner = RecordingRunner()
+        code, out = self._main(["--execute"], runner)
+        self.assertEqual(code, 2)
+        self.assertEqual(runner.calls, [])
+        self.assertIn("symlink", out)
+        self.assertEqual(
+            os.readlink(self.work / "train.csv"), str(target)
+        )
+        self.assertFalse(target.exists())
+        self.assertFalse((self.work / "val.csv").exists())
+
+    def test_dangling_symlink_staging_refused(self):
+        self.work.mkdir(parents=True)
+        target = self.work / "no_such_staging_target"
+        staging = self.work / pipe.prov.STAGING_NAME
+        os.symlink(target, staging)
+        runner = RecordingRunner()
+        code, out = self._main(["--execute"], runner)
+        self.assertEqual(code, 2)
+        self.assertEqual(runner.calls, [])
+        self.assertIn("staging", out)
+        self.assertIn("symlink", out)
+        self.assertTrue(staging.is_symlink())
+        self.assertFalse(target.exists())
+        self.assertFalse((self.work / "train.csv").exists())
+
+    def test_source_hash_mismatch_same_size_refused_both_modes(self):
+        source = self.root / "data/processed/splits/train.csv"
+        data = bytearray(source.read_bytes())
+        data[0] ^= 0xFF
+        source.write_bytes(bytes(data))
+        for args in ([], ["--execute"]):
+            with self.subTest(args=tuple(args)):
+                runner = RecordingRunner()
+                code, out = self._main(args, runner)
+                self.assertEqual(code, 2)
+                self.assertEqual(runner.calls, [])
+                self.assertIn("hash/size mismatch", out)
+                self.assertFalse(self.work.exists())
+
+    def test_existing_destination_directory_refused(self):
+        dest_dir = self.work / "train.csv"
+        dest_dir.mkdir(parents=True)
+        runner = RecordingRunner()
+        code, out = self._main(["--execute"], runner)
+        self.assertEqual(code, 2)
+        self.assertEqual(runner.calls, [])
+        self.assertIn("already exists", out)
+        self.assertTrue(dest_dir.is_dir())
+        self.assertEqual(list(dest_dir.iterdir()), [])
+
+    def test_symlinked_destination_file_refused(self):
+        self.work.mkdir(parents=True)
+        sentinel = self.root / "elsewhere" / "dest_sentinel.txt"
+        sentinel.parent.mkdir(parents=True)
+        sentinel.write_bytes(b"dest-target-sentinel")
+        os.symlink(sentinel, self.work / "train.csv")
+        runner = RecordingRunner()
+        code, out = self._main(["--execute"], runner)
+        self.assertEqual(code, 2)
+        self.assertEqual(runner.calls, [])
+        self.assertIn("symlink", out)
+        self.assertEqual(sentinel.read_bytes(), b"dest-target-sentinel")
+        self.assertFalse((self.work / "val.csv").exists())
+
+    def test_runner_bool_and_string_exit_codes_refused(self):
+        for value in (True, "0"):
+            with self.subTest(value=repr(value)):
+                runner = RecordingRunner(exit_code=value)
+                code, out = self._main(["--execute"], runner)
+                self.assertEqual(code, 1)
+                self.assertEqual(len(runner.calls), 1)
+                self.assertIn("non-integer", out)
+                self.assertNotIn("PIPELINE PASSED", out)
+                self.assertNotIn("Traceback", out)
+
+    def test_preflight_unexpected_error_controlled_and_log_safe(self):
+        runner = RecordingRunner()
+        with patch.object(
+            pipe.prov,
+            "_work_symlink_problem",
+            side_effect=OSError("boom\nFAKE-PIPELINE-PASSED"),
+        ):
+            code, out = self._main(["--execute"], runner)
+        self.assertEqual(code, 2)
+        self.assertEqual(runner.calls, [])
+        self.assertIn("PREFLIGHT REFUSED", out)
+        self.assertIn("boom\\nFAKE-PIPELINE-PASSED", out)
+        self.assertNotIn("\nFAKE-PIPELINE-PASSED", out)
+        self.assertNotIn("Traceback", out)
+
+    def test_stage_configuration_empty_name_and_module_refused(self):
+        registries = {
+            "empty_name": (
+                pipe.StageSpec(
+                    "",
+                    "src.preprocessing.provision_working_copies",
+                    pipe.SAFE,
+                    "empty name",
+                ),
+            ),
+            "empty_module": (
+                pipe.StageSpec(
+                    "provision_working_copies", "", pipe.SAFE,
+                    "empty module",
+                ),
+            ),
+        }
+        for label, registry in registries.items():
+            with self.subTest(case=label):
+                runner = RecordingRunner()
+                with patch.object(pipe, "STAGES", registry):
+                    code, out = self._main(["--execute"], runner)
+                self.assertEqual(code, 2)
+                self.assertEqual(runner.calls, [])
+                self.assertIn("invalid stage configuration", out)
+                self.assertNotIn("PIPELINE PASSED", out)
+
+    def test_real_subprocess_nonzero_exit_propagates(self):
+        stub_dir = self.root / "src" / "preprocessing"
+        stub_dir.mkdir(parents=True)
+        (stub_dir / "provision_working_copies.py").write_text(
+            "import sys\nsys.exit(7)\n", encoding="utf-8"
+        )
+        out = io.StringIO()
+        with patch.dict(
+            os.environ, {"PYTHONDONTWRITEBYTECODE": "1"}
+        ), redirect_stdout(out):
+            code = pipe.main(
+                ["--root", str(self.root), "--work-dir", str(self.work),
+                 "--execute"]
+            )  # runner=None -> real default subprocess runner
+        text = out.getvalue()
+        self.assertEqual(code, 7)
+        self.assertIn("FAIL provision_working_copies", text)
+        self.assertIn("exit code 7", text)
+        self.assertIn("Stopping on first failure", text)
+        self.assertNotIn("PIPELINE PASSED", text)
 
 
 if __name__ == "__main__":

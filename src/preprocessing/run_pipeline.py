@@ -240,13 +240,21 @@ def _preflight_safe_stage(
 
     performed.append("work-directory symlink-chain validation")
     work_problem = prov._work_symlink_problem(root, work_dir)
+    # When the work-dir chain itself is refused (symlink/structure),
+    # work-dependent destination/staging checks below are skipped:
+    # lexists()/is_symlink() on those paths would follow the refused
+    # ancestor. Source/manifest checks (under the canonical root)
+    # still run and are unaffected.
+    work_blocked = False
     if work_problem:
         problems.append(work_problem)
+        work_blocked = True
     else:
         performed.append("work-directory structure validation")
         structure_problem = prov._work_structure_problem(root, work_dir)
         if structure_problem:
             problems.append(f"invalid work directory: {structure_problem}")
+            work_blocked = True
 
     performed.append(
         "source-directory exclusion scan (entry names only; "
@@ -287,6 +295,8 @@ def _preflight_safe_stage(
             )
 
     def check_destination(entry: prov.ProvisionEntry) -> None:
+        if work_blocked:
+            return
         dest_problem = prov._dest_symlink_problem(work_dir, entry.dest_rel)
         if dest_problem:
             problems.append(f"{entry.dest_rel}: {dest_problem}")
@@ -360,12 +370,12 @@ def _preflight_safe_stage(
 
     performed.append("staging path validation")
     staging = work_dir / prov.STAGING_NAME
-    if staging.is_symlink():
+    if not work_blocked and staging.is_symlink():
         problems.append(
             f"staging path is a symlink (refused): "
             f"{prov.safe_log_path(staging)}"
         )
-    elif os.path.lexists(staging):
+    elif not work_blocked and os.path.lexists(staging):
         problems.append(
             "staging directory already exists "
             f"(inspect before removing): {prov.safe_log_path(staging)}"

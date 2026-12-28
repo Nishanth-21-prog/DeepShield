@@ -11,11 +11,17 @@ import io
 import os
 import shutil
 import stat
+import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+
+# Bare `pytest` does not put the repo root on sys.path (no
+# pytest.ini/conftest bootstrap); ensure `src` is importable regardless
+# of how pytest is invoked. All fixtures still pass --root explicitly.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.preprocessing import provision_working_copies as prov
 
@@ -479,6 +485,8 @@ class ProvisionWorkingCopiesTests(unittest.TestCase):
     # --- Filesystem errors -> controlled failures ---
 
     def test_unreadable_source_produces_controlled_failure(self):
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("chmod unreadability is not enforceable as root")
         source = self.root / "data/processed/splits/train.csv"
         os.chmod(source, 0)
         try:
@@ -835,6 +843,285 @@ class ProvisionWorkingCopiesTests(unittest.TestCase):
             self.assertIn("unreadable destination", out)
         code, _ = self._run("--verify-only")
         self.assertEqual(code, 0)
+
+    # --- Phase 5.5 completion: CLI, traversal, dangling links, aliasing ---
+
+    def test_invalid_cli_combinations_refused(self):
+        combos = [
+            ("--execute", "--verify-only"),
+            ("--dry-run", "--execute"),
+            ("--dry-run", "--verify-only"),
+            ("--bogus-option",),
+            ("--execute", "--work-dir"),
+        ]
+        for extra in combos:
+            with self.subTest(extra=extra):
+                err = io.StringIO()
+                with redirect_stderr(err), self.assertRaises(
+                    SystemExit
+                ) as ctx:
+                    self._run(*extra)
+                self.assertEqual(ctx.exception.code, 2)
+                self.assertFalse(self.work.exists())
+
+    def test_relative_work_dir_traversal_variants_refused(self):
+        for value in (
+            "../escape_work_xyz",
+            "a/../../escape_work_xyz",
+            "..",
+            "rel/..",
+        ):
+            with self.subTest(value=value):
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    code = prov.main(
+                        ["--root", str(self.root), "--work-dir", value,
+                         "--execute"]
+                    )
+                self.assertEqual(code, 2)
+                self.assertIn("traversal refused", out.getvalue())
+                self.assertFalse(
+                    (self.root.parent / "escape_work_xyz").exists()
+                )
+                self.assertFalse((self.root / "escape_work_xyz").exists())
+
+    def test_dangling_symlinked_source_refused(self):
+        source = self.root / "data/processed/splits/train.csv"
+        source.unlink()
+        os.symlink(self.root / "no_such_source.csv", source)
+        code, out = self._run("--execute")
+        self.assertEqual(code, 2)
+        self.assertIn("symlink", out)
+        self.assertFalse(self.work.exists())
+
+    def test_dangling_symlinked_staging_refused(self):
+        self.work.mkdir(parents=True)
+        target = self.work / "no_such_staging_target"
+        staging = self.work / prov.STAGING_NAME
+        os.symlink(target, staging)
+        code, out = self._run("--execute")
+        self.assertEqual(code, 2)
+        self.assertIn("staging", out)
+        self.assertIn("symlink", out)
+        self.assertTrue(staging.is_symlink())
+        self.assertEqual(os.readlink(staging), str(target))
+        self.assertFalse(target.exists())
+        self.assertFalse(self._dest("train.csv").exists())
+
+    def test_dangling_symlinked_work_dir_refused(self):
+        target = self.root / "no_such_work_target"
+        os.symlink(target, self.work)
+        code, out = self._run("--execute")
+        self.assertEqual(code, 2)
+        self.assertIn("symlink", out)
+        self.assertTrue(self.work.is_symlink())
+        self.assertFalse(target.exists())
+
+    def test_symlinked_destination_file_refused_and_target_preserved(self):
+        self.work.mkdir(parents=True)
+        sentinel = self.root / "elsewhere" / "dest_sentinel.txt"
+        sentinel.parent.mkdir(parents=True)
+        sentinel.write_bytes(b"dest-target-sentinel")
+        os.symlink(sentinel, self.work / "train.csv")
+        code, out = self._run("--execute")
+        self.assertEqual(code, 2)
+        self.assertIn("symlink", out)
+        self.assertEqual(sentinel.read_bytes(), b"dest-target-sentinel")
+        self.assertFalse(self._dest("val.csv").exists())
+
+    def test_hardlinked_destination_refused_and_decoy_preserved(self):
+        self.work.mkdir(parents=True)
+        decoy = self.root / "data/processed/splits/test.csv"
+        os.link(decoy, self.work / "train.csv")
+        code, out = self._run("--execute")
+        self.assertEqual(code, 2)
+        self.assertIn("already exists", out)
+        self.assertEqual(
+            decoy.read_bytes(),
+            DECOY_CONTENTS["data/processed/splits/test.csv"],
+        )
+        self.assertFalse(self._dest("val.csv").exists())
+
+    def test_same_size_source_tamper_refused(self):
+        source = self.root / "data/processed/splits/train.csv"
+        data = bytearray(source.read_bytes())
+        data[0] ^= 0xFF
+        source.write_bytes(bytes(data))
+        code, out = self._run("--execute")
+        self.assertEqual(code, 2)
+        self.assertIn("hash/size mismatch", out)
+        self.assertFalse(self.work.exists())
+
+    def test_existing_destination_directory_refused(self):
+        dest_dir = self._dest("train.csv")
+        dest_dir.mkdir(parents=True)
+        code, out = self._run("--execute")
+        self.assertEqual(code, 2)
+        self.assertIn("already exists", out)
+        self.assertTrue(dest_dir.is_dir())
+        self.assertEqual(list(dest_dir.iterdir()), [])
+        self.assertFalse(self._dest("val.csv").exists())
+        self.assertFalse((self.work / prov.STAGING_NAME).exists())
+
+    def test_missing_empty_and_directory_manifest_refused(self):
+        manifest = self.root / prov.MANIFEST_NAME
+        original = manifest.read_bytes()
+        for case in ("missing", "empty", "directory"):
+            with self.subTest(case=case):
+                try:
+                    if case == "missing":
+                        manifest.unlink()
+                    elif case == "empty":
+                        manifest.write_bytes(b"")
+                    else:
+                        manifest.unlink()
+                        manifest.mkdir()
+                    code, out = self._run("--execute")
+                    self.assertEqual(code, 2)
+                    self.assertIn("REFUSED", out)
+                    self.assertFalse(self.work.exists())
+                finally:
+                    if manifest.is_dir():
+                        manifest.rmdir()
+                    manifest.write_bytes(original)
+
+    def test_fifo_source_refused_without_blocking(self):
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("mkfifo unavailable on this platform")
+        source = self.root / "data/processed/splits/val.csv"
+        source.unlink()
+        os.mkfifo(source)
+        code, out = self._run("--execute")
+        self.assertEqual(code, 2)
+        self.assertIn("missing source", out)
+        self.assertFalse(self.work.exists())
+
+    def test_unknown_subdirectory_default_deny(self):
+        unknown_dir = self.root / "data/processed/splits/mystery_dir"
+        unknown_dir.mkdir()
+        (unknown_dir / "secret.txt").write_bytes(
+            UNKNOWN_SENTINEL.encode()
+        )
+        code, out = self._run("--execute")
+        self.assertEqual(code, 0)
+        self.assertIn("EXCLUDED-UNKNOWN", out)
+        self.assertIn("mystery_dir", out)
+        self.assertNotIn(UNKNOWN_SENTINEL, out)
+        self.assertFalse(self._dest("mystery_dir").exists())
+        for path in self.work.rglob("*"):
+            if path.is_file():
+                self.assertNotIn(
+                    UNKNOWN_SENTINEL.encode(), path.read_bytes()
+                )
+
+    def test_work_ancestor_regular_file_refused(self):
+        blocker = self.root / "blocker_file"
+        blocker.write_bytes(b"blocker sentinel")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = prov.main(
+                ["--root", str(self.root),
+                 "--work-dir", str(blocker / "work"), "--execute"]
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("not a directory", out.getvalue())
+        self.assertEqual(blocker.read_bytes(), b"blocker sentinel")
+
+    def test_copy_file_no_clobber_and_no_follow(self):
+        fixtures = self.root / "copy_fixtures"
+        fixtures.mkdir()
+        source = fixtures / "source.txt"
+        source.write_bytes(b"copy-source")
+        with self.subTest(case="existing_destination"):
+            dest = fixtures / "existing.txt"
+            dest.write_bytes(b"existing sentinel")
+            with self.assertRaises(FileExistsError):
+                prov._copy_file(source, dest)
+            self.assertEqual(dest.read_bytes(), b"existing sentinel")
+        with self.subTest(case="symlinked_destination"):
+            target = fixtures / "target.txt"
+            target.write_bytes(b"target sentinel")
+            link = fixtures / "link.txt"
+            os.symlink(target, link)
+            with self.assertRaises(OSError):
+                prov._copy_file(source, link)
+            self.assertEqual(target.read_bytes(), b"target sentinel")
+            self.assertTrue(link.is_symlink())
+        with self.subTest(case="symlinked_source"):
+            real = fixtures / "real.txt"
+            real.write_bytes(b"real source")
+            slink = fixtures / "source_link.txt"
+            os.symlink(real, slink)
+            dest = fixtures / "from_link.txt"
+            with self.assertRaises(OSError):
+                prov._copy_file(slink, dest)
+            self.assertFalse(os.path.lexists(dest))
+        with self.subTest(case="missing_source_creates_nothing"):
+            dest = fixtures / "from_missing.txt"
+            with self.assertRaises(OSError):
+                prov._copy_file(fixtures / "missing.txt", dest)
+            self.assertFalse(os.path.lexists(dest))
+
+    def test_verify_only_symlinked_destination_file(self):
+        code, _ = self._run("--execute")
+        self.assertEqual(code, 0)
+        sentinel = self.root / "elsewhere_verify.txt"
+        sentinel.write_bytes(b"verify-target sentinel")
+        val_dest = self._dest("val.csv")
+        val_dest.unlink()
+        os.symlink(sentinel, val_dest)
+        code, out = self._run("--verify-only")
+        self.assertEqual(code, 1)
+        self.assertIn("symlink", out)
+        self.assertEqual(sentinel.read_bytes(), b"verify-target sentinel")
+
+    def test_verify_only_no_hash_through_symlinked_work_ancestor(self):
+        real_base = self.root / "real_base2"
+        real_work = real_base / "work"
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = prov.main(
+                ["--root", str(self.root), "--work-dir", str(real_work),
+                 "--execute"]
+            )
+        self.assertEqual(code, 0)
+        link_base = self.root / "link_base2"
+        os.symlink(real_base, link_base)
+        hashed = []
+        real_sha = prov.sha256_file
+
+        def recording(path):
+            hashed.append(str(path))
+            return real_sha(path)
+
+        with patch.object(prov, "sha256_file", side_effect=recording):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = prov.main(
+                    ["--root", str(self.root),
+                     "--work-dir", str(link_base / "work"),
+                     "--verify-only"]
+                )
+        self.assertEqual(code, 1)
+        self.assertIn("symlink", out.getvalue())
+        # Sources (under the canonical root) may be hashed; no
+        # destination may be reached through the refused ancestor.
+        self.assertTrue(hashed)
+        self.assertFalse(
+            any(p.startswith(str(link_base)) for p in hashed)
+        )
+
+    def test_copy_failure_message_cannot_forge_log_output(self):
+        def failing_copy(src, dst):
+            raise OSError("boom\nFAKE-EXECUTE-PASSED")
+
+        with patch.object(prov, "_copy_file", side_effect=failing_copy):
+            code, out = self._run("--execute")
+        self.assertEqual(code, 2)
+        self.assertIn("boom\\nFAKE-EXECUTE-PASSED", out)
+        self.assertNotIn("\nFAKE-EXECUTE-PASSED", out)
+        self.assertTrue((self.work / prov.STAGING_NAME).is_dir())
+        self.assertFalse(self._dest("train.csv").exists())
 
 
 if __name__ == "__main__":

@@ -157,8 +157,31 @@ def sha256_file(path: Path) -> str:
 
 
 def _copy_file(source: Path, destination: Path) -> None:
-    """Copy seam (kept module-level for synthetic fault-injection tests)."""
-    shutil.copyfile(source, destination)
+    """Copy seam (kept module-level for synthetic fault-injection tests).
+
+    No-clobber/no-follow staging copy: the destination is created with
+    O_EXCL (and O_NOFOLLOW where available) so a pre-existing or
+    concurrently planted staged path — including a symlink — is never
+    truncated or followed, and a symlinked source (planted after the
+    plan-time symlink check) is refused instead of followed. A fresh
+    staging tree makes the legitimately-expected state "destination
+    does not exist", so O_EXCL cannot reject a valid copy. Staged-file
+    hash verification afterwards remains the integrity check."""
+    source_flags = os.O_RDONLY
+    dest_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    if hasattr(os, "O_NOFOLLOW"):
+        source_flags |= os.O_NOFOLLOW
+        dest_flags |= os.O_NOFOLLOW
+    source_fd = os.open(source, source_flags)
+    try:
+        dest_fd = os.open(destination, dest_flags, 0o666)
+    except BaseException:
+        os.close(source_fd)
+        raise
+    with os.fdopen(source_fd, "rb") as source_handle, os.fdopen(
+        dest_fd, "wb"
+    ) as dest_handle:
+        shutil.copyfileobj(source_handle, dest_handle, length=CHUNK_SIZE)
 
 
 def load_manifest_anchors(
@@ -539,14 +562,21 @@ def _preflight_problems(
 ) -> list[str]:
     problems: list[str] = []
     work_problem = _work_symlink_problem(root, work_dir)
+    # When the work-dir chain itself is refused (symlink/structure),
+    # destination/staging filesystem checks below are skipped entirely:
+    # lexists()/is_file() on those paths would follow the refused
+    # ancestor. Source checks (under the canonical root) still run.
+    work_blocked = False
     if work_problem:
         problems.append(work_problem)
+        work_blocked = True
     elif check_destinations:
         structure_problem = _work_structure_problem(root, work_dir)
         if structure_problem:
             problems.append(
                 f"invalid work directory: {structure_problem}"
             )
+            work_blocked = True
     for item in plan:
         label = item.entry.source_rel
         if item.source_symlink_problem:
@@ -564,7 +594,7 @@ def _preflight_problems(
             item.source_size != item.anchor_size
         ):
             problems.append(f"source hash/size mismatch vs manifest: {label}")
-        if check_destinations:
+        if check_destinations and not work_blocked:
             dest_problem = _dest_symlink_problem(work_dir, item.entry.dest_rel)
             if dest_problem:
                 problems.append(f"{item.entry.dest_rel}: {dest_problem}")
@@ -582,11 +612,11 @@ def _preflight_problems(
                         "destination already exists (refusing to overwrite): "
                         f"{item.entry.dest_rel}"
                     )
-    if check_destinations and staging.is_symlink():
+    if check_destinations and not work_blocked and staging.is_symlink():
         problems.append(
             f"staging path is a symlink (refused): {safe_log_path(staging)}"
         )
-    elif check_destinations and os.path.lexists(staging):
+    elif check_destinations and not work_blocked and os.path.lexists(staging):
         problems.append(
             "staging directory already exists (inspect before removing): "
             f"{safe_log_path(staging)}"
@@ -631,6 +661,11 @@ def _run_verify_only(
             item.source_size != item.anchor_size
         ):
             failures.append(f"{label}: source differs from manifest anchor")
+            continue
+        if work_problem:
+            # Refused work chain (e.g. symlinked ancestor): never stat
+            # or hash destinations through it. The work problem above
+            # already fails verification.
             continue
         dest_problem = _dest_symlink_problem(work_dir, item.entry.dest_rel)
         if dest_problem:
