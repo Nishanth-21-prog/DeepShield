@@ -1,4 +1,4 @@
-"""DeepShield Phase 6.2 frozen inference core.
+"""DeepShield frozen inference core (Phases 6.2-6.4).
 
 Standalone prediction/detection over the already-selected frozen model
 (``lightgbm_unweighted_run2``) for already-preprocessed 65-feature inputs.
@@ -17,8 +17,10 @@ Typical production use::
 
 ``confidence`` in results is the predicted-class probability and is NOT
 calibrated. Raw-record preprocessing is available via
-``RawRecordTransformer`` (Phase 6.3); CSV streaming, alerting, and any
-Sentinel AI integration remain out of scope.
+``RawRecordTransformer`` (Phase 6.3), and bounded-memory streaming over
+unlabeled CSV files via ``iter_detect_csv`` (Phase 6.4), which yields
+``(first_row_index, tuple[DetectionResult, ...])`` batches; alerting and
+any Sentinel AI integration remain out of scope.
 """
 
 from __future__ import annotations
@@ -42,6 +44,10 @@ def __getattr__(name: str) -> Any:
         from src.inference import preprocessing
 
         return getattr(preprocessing, name)
+    if name == "iter_detect_csv":
+        from src.inference import csv_streaming
+
+        return getattr(csv_streaming, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -52,6 +58,7 @@ __all__ = [
     "FrozenDetector",
     "FrozenModelIdentity",
     "RawRecordTransformer",
+    "iter_detect_csv",
     "load_feature_schema",
     "load_frozen_model",
     "load_raw_record_transformer",
