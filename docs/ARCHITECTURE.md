@@ -371,6 +371,22 @@ flowchart TD
     DONE --> REP["reports/final_evaluation/lightgbm_unweighted_run2/"]
 ```
 
+### Related offline inference (`src/inference/`, Phases 6.2–6.5)
+
+Separate from the visualizer stack above, `src/inference/` provides the
+reusable frozen-inference library and CLI used for offline inference
+over arbitrary *unlabeled* CSV files: fail-closed loading of the same
+frozen `lightgbm_unweighted_run2` checkpoint/config (`model.py`,
+`predictor.py`), train-frozen raw-record preprocessing
+(`preprocessing.py`), and a bounded-memory CSV streamer
+(`csv_streaming.py`) whose batches the CLI (`cli.py`) renders or exports
+(CSV/JSONL). The two stacks are deliberately independent — the
+visualizer remains pinned to the validation split with its own
+verification code, while `src/inference/` rejects labelled inputs (a
+`Label` column is an error) and verifies the preprocessing-parameter
+hash in addition to the checkpoint/config hashes. See
+`docs/INFERENCE.md`.
+
 ## 10. Artifact and storage architecture
 
 | Location | Contents | Tracked in Git? |
@@ -405,7 +421,8 @@ training, final evaluation, or the visualizer without the author's local
 | `src/models/lightgbm/` | Selected-model package: config, validated loading, metrics, block-wise training |
 | `src/evaluation/` | Baseline final evaluator (2026-12-08) and guarded LightGBM final evaluator |
 | `src/visualizer/` | MATRIX terminal UI: CLI, app/screens, integrity, inference, validation engine, intelligence views, rain/theme |
-| `tests/` | Seven synthetic suites (temp data only): LightGBM training safeguards, final-evaluation safeguards, visualizer UI/rain/validation |
+| `src/inference/` | Frozen-model inference library + CLI: pinned-hash model/parameter loading, raw-record preprocessing, bounded unlabeled-CSV streaming, CSV/JSONL export (see `docs/INFERENCE.md`) |
+| `tests/` | Synthetic suites (temp data only): LightGBM training/final-evaluation safeguards, preprocessing pipeline/provisioning, frozen inference/CSV streaming/CLI, visualizer UI/rain/validation |
 | `reports/` | Committed evidence: dataset/split audits, baseline and LightGBM validation results, final evaluations, dependency audit |
 | `docs/` | `METHODOLOGY.md`, `LIGHTGBM_MODEL.md`, `LIGHTGBM_MODEL_SELECTION.md`, `LIMITATIONS_AND_FUTURE_SCOPE.md`, this document; `DEEPSHIELD_CURRENT_STATUS.md` is a dated (2026-12-09) historical snapshot |
 

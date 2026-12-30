@@ -128,6 +128,7 @@ pipeline details are in [`docs/LIGHTGBM_MODEL.md`](docs/LIGHTGBM_MODEL.md).
 | ResMLP experiment (evaluated, not selected) | Probability calibration, explainability (e.g. SHAP), monitoring/drift detection |
 | Three LightGBM experiments, validation-based selection, frozen model | External-dataset validation, cost-sensitive decision policy |
 | Guarded one-time final evaluation (`COMPLETED`) | **Sentinel AI integration** (future scope only — no implementation or interface exists in this repository) |
+| Frozen-model inference library + offline CSV CLI (`src/inference/`, Phases 6.2–6.5): fail-closed model/parameter verification, training-identical raw preprocessing, bounded-memory streaming over unlabeled CSVs, CSV/JSONL export | Live capture, serving API, alerting/blocking, calibration, cost-sensitive thresholds (see `docs/INFERENCE.md`) |
 | MATRIX offline terminal visualizer (validation inference, integrity checks, aggregate intelligence views) | Deployment packaging (`pyproject.toml` not yet; dependency lock adopted) |
 
 ## Repository structure
@@ -141,6 +142,7 @@ src/
     deepshield/    ResMLP (evaluated, not selected)
     lightgbm/      selected-model training pipeline
   evaluation/      baseline final evaluation; guarded LightGBM final evaluator
+  inference/       frozen-model inference library + CLI (Phases 6.2–6.5)
   visualizer/      MATRIX terminal visualizer (frozen-model, validation-only)
 tests/             synthetic test suites (temporary data only)
 reports/           saved metrics, split/dataset audits, final evaluations
@@ -219,6 +221,27 @@ configuration by SHA-256 before inference and cannot read the test split.
 It requires the local data/model artifacts described below; it will fail
 closed with a clear error if they are absent.
 
+## Running offline inference on an unlabeled CSV
+
+The `src/inference/` package (see [`docs/INFERENCE.md`](docs/INFERENCE.md))
+runs the same frozen model over your own unlabeled flow CSV — exactly the
+65 retained or 78 raw features, no `Label` column — streaming one bounded
+chunk at a time:
+
+```bash
+.venv/bin/python -m src.inference.cli --input sample_flows.csv
+.venv/bin/python -m src.inference.cli --input sample_flows.csv \
+    --output results.csv --chunk-size 10000 --top-k 3
+.venv/bin/python -m src.inference.cli --input sample_flows.csv \
+    --output results.jsonl --format jsonl
+```
+
+Model and preprocessing-parameter identities are verified against pinned
+hashes at load (fail-closed); existing output files are never overwritten.
+Displayed/exported confidence is the **uncalibrated** predicted-class
+probability. See [`docs/INFERENCE.md`](docs/INFERENCE.md) for CSV
+preparation, output schemas, partial-output behaviour, and limitations.
+
 ## Testing
 
 Synthetic test suites live in `tests/` and run entirely on temporary
@@ -227,6 +250,10 @@ checkpoint. Example (see `docs/LIGHTGBM_MODEL.md` §7 for the full list):
 
 ```bash
 .venv/bin/python -m unittest tests.test_lightgbm_synthetic -v
+.venv/bin/python -m pytest -q tests/test_inference_synthetic.py
+.venv/bin/python -m pytest -q tests/test_raw_preprocessing_synthetic.py
+.venv/bin/python -m pytest -q tests/test_csv_streaming_synthetic.py
+.venv/bin/python -m pytest -q tests/test_inference_cli_synthetic.py
 ```
 
 The suites are written in `unittest` style; `requirements-dev.txt` pins
@@ -283,6 +310,7 @@ real-time detection, and Sentinel AI integration.
 | [`docs/LIGHTGBM_MODEL.md`](docs/LIGHTGBM_MODEL.md) | LightGBM pipeline, configuration, outputs, experiment history |
 | [`docs/LIGHTGBM_MODEL_SELECTION.md`](docs/LIGHTGBM_MODEL_SELECTION.md) | Validation comparison, equal-cost rationale, freeze policy, hashes |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System architecture, components, data flow, and artifact storage |
+| [`docs/INFERENCE.md`](docs/INFERENCE.md) | Frozen inference library + CLI: compatible CSVs, usage, output schemas, interpretation, limitations |
 | [`docs/LIMITATIONS_AND_FUTURE_SCOPE.md`](docs/LIMITATIONS_AND_FUTURE_SCOPE.md) | Limitations, evaluation caveats, and proposed future work |
 | [`docs/DEEPSHIELD_CURRENT_STATUS.md`](docs/DEEPSHIELD_CURRENT_STATUS.md) | **Historical snapshot dated 2026-12-09** (ResMLP era; superseded by the documents above) |
 | [`reports/final_evaluation/lightgbm_unweighted_run2/`](reports/final_evaluation/lightgbm_unweighted_run2/) | Final test metrics, per-class tables, authoritative `COMPLETED` state |
