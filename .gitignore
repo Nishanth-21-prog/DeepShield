@@ -11,6 +11,9 @@ models/*.pt
 *.db
 *.sqlite
 *.sqlite3
+*.db-journal
+*.sqlite-journal
+*.sqlite3-journal
 
 # Temporary processing files
 *.tmp
