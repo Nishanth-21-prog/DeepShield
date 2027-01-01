@@ -207,8 +207,12 @@ treated as a complete result set.
 ## 9. Limitations and deferred capabilities
 
 - Offline CSV files only: no live packet capture, feature-extraction
-  parity with live traffic, serving API, dashboard, alerting, or
-  blocking/prevention actions of any kind.
+  parity with live traffic, serving API, dashboard, or
+  blocking/prevention actions of any kind. Persisting alerts from
+  these detections is available through the separate Phase 7.4
+  `deep-shield-alerts ingest` command (see [`docs/ALERTS.md`](ALERTS.md));
+  that command is independent of this CLI, which remains unchanged
+  and performs no storage.
 - No probability calibration, no decision thresholds or cost-sensitive
   policy, no explainability/SHAP — raw frozen-model probabilities only.
 - A detector constructed with a smaller internal batch cap than

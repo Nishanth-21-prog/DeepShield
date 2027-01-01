@@ -129,6 +129,7 @@ pipeline details are in [`docs/LIGHTGBM_MODEL.md`](docs/LIGHTGBM_MODEL.md).
 | Three LightGBM experiments, validation-based selection, frozen model | External-dataset validation, cost-sensitive decision policy |
 | Guarded one-time final evaluation (`COMPLETED`) | **Sentinel AI integration** (future scope only — no implementation or interface exists in this repository) |
 | Frozen-model inference library + offline CSV CLI (`src/inference/`, Phases 6.2–6.5): fail-closed model/parameter verification, training-identical raw preprocessing, bounded-memory streaming over unlabeled CSVs, CSV/JSONL export | Live capture, serving API, alerting/blocking, calibration, cost-sensitive thresholds (see `docs/INFERENCE.md`) |
+| Alert core + SQLite store + streaming integration/CLI (`src/alerts/`, Phases 7.2–7.4): BENIGN-suppressed, uniform-MEDIUM alerts persisted per chunk to a local SQLite store; `deep-shield-alerts ingest/init/list/get/count` | Live capture, serving API, alert triage/actions, idempotent re-ingestion, flow fingerprinting (see `docs/ALERTS.md`) |
 | MATRIX offline terminal visualizer (validation inference, integrity checks, aggregate intelligence views) | Deployment packaging (`pyproject.toml` not yet; dependency lock adopted) |
 
 ## Repository structure
@@ -143,6 +144,7 @@ src/
     lightgbm/      selected-model training pipeline
   evaluation/      baseline final evaluation; guarded LightGBM final evaluator
   inference/       frozen-model inference library + CLI (Phases 6.2–6.5)
+  alerts/          alert core (7.2) + SQLite store (7.3) + streaming integration & alert CLI (7.4)
   visualizer/      MATRIX terminal visualizer (frozen-model, validation-only)
 tests/             synthetic test suites (temporary data only)
 reports/           saved metrics, split/dataset audits, final evaluations
@@ -254,6 +256,10 @@ checkpoint. Example (see `docs/LIGHTGBM_MODEL.md` §7 for the full list):
 .venv/bin/python -m pytest -q tests/test_raw_preprocessing_synthetic.py
 .venv/bin/python -m pytest -q tests/test_csv_streaming_synthetic.py
 .venv/bin/python -m pytest -q tests/test_inference_cli_synthetic.py
+.venv/bin/python -m pytest -q tests/test_alerts_synthetic.py
+.venv/bin/python -m pytest -q tests/test_alert_store_synthetic.py
+.venv/bin/python -m pytest -q tests/test_alert_streaming_synthetic.py
+.venv/bin/python -m pytest -q tests/test_alert_cli_synthetic.py
 ```
 
 The suites are written in `unittest` style; `requirements-dev.txt` pins
@@ -311,6 +317,7 @@ real-time detection, and Sentinel AI integration.
 | [`docs/LIGHTGBM_MODEL_SELECTION.md`](docs/LIGHTGBM_MODEL_SELECTION.md) | Validation comparison, equal-cost rationale, freeze policy, hashes |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System architecture, components, data flow, and artifact storage |
 | [`docs/INFERENCE.md`](docs/INFERENCE.md) | Frozen inference library + CLI: compatible CSVs, usage, output schemas, interpretation, limitations |
+| [`docs/ALERTS.md`](docs/ALERTS.md) | Alert core + SQLite store + streaming integration/CLI: source-ID and duplicate semantics, per-chunk transactions and partial ingestion, database rules, CLI reference, limitations |
 | [`docs/LIMITATIONS_AND_FUTURE_SCOPE.md`](docs/LIMITATIONS_AND_FUTURE_SCOPE.md) | Limitations, evaluation caveats, and proposed future work |
 | [`docs/DEEPSHIELD_CURRENT_STATUS.md`](docs/DEEPSHIELD_CURRENT_STATUS.md) | **Historical snapshot dated 2026-12-09** (ResMLP era; superseded by the documents above) |
 | [`reports/final_evaluation/lightgbm_unweighted_run2/`](reports/final_evaluation/lightgbm_unweighted_run2/) | Final test metrics, per-class tables, authoritative `COMPLETED` state |

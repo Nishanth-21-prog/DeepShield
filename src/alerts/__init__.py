@@ -1,4 +1,5 @@
-"""DeepShield alert core (Phase 7.2): pure detection-to-alert conversion.
+"""DeepShield alerts (Phases 7.2-7.4): pure alert core, SQLite store,
+streaming integration, and alert CLI support.
 
 ``SecurityAlert`` objects are created from attack-class
 ``DetectionResult`` predictions only; BENIGN predictions are
@@ -10,8 +11,10 @@ classification, not a model output.
 predicted-class probability copied verbatim from the detection. It
 is **not calibrated** and must not be treated as a probability that
 an attack truly occurred. Alerts carry no blocking, mitigation, or
-automated-action capability, and this package performs no storage,
-I/O, or network access (those layers arrive in later phases).
+automated-action capability. The pure core (Phase 7.2) performs no
+storage or I/O; persistence lives in ``src.alerts.storage``
+(Phase 7.3) and streaming composition in ``src.alerts.streaming``
+(Phase 7.4), reachable lazily through this package.
 
 Plain ``import src.alerts`` is lazy: names are resolved via
 ``__getattr__`` (mirroring ``src.inference``) and no submodule --
@@ -43,6 +46,12 @@ _CONVERSION_NAMES = {
     "iter_alerts_from_batches",
 }
 _CONFIG_NAMES = {"ALERT_SCHEMA_VERSION", "SEVERITY_POLICY_VERSION"}
+_STREAMING_NAMES = {
+    "BatchPersistResult",
+    "StreamSummary",
+    "iter_persist_alert_batches",
+    "process_csv_to_alerts",
+}
 
 
 def __getattr__(name: str) -> Any:
@@ -62,17 +71,25 @@ def __getattr__(name: str) -> Any:
         from src.alerts import config
 
         return getattr(config, name)
+    if name in _STREAMING_NAMES:
+        from src.alerts import streaming
+
+        return getattr(streaming, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = [
     "ALERT_SCHEMA_VERSION",
     "BatchAlertResult",
+    "BatchPersistResult",
     "SEVERITY_POLICY_VERSION",
     "SecurityAlert",
     "Severity",
+    "StreamSummary",
     "alert_from_detection",
     "alerts_from_batch",
     "iter_alerts_from_batches",
+    "iter_persist_alert_batches",
+    "process_csv_to_alerts",
     "severity_for_class_name",
 ]
